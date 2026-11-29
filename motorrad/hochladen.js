@@ -104,13 +104,16 @@ async function main() {
   console.log(`Hochgeladen: https://www.youtube.com/watch?v=${fertig.id} (Status laut YouTube: ${fertig.status?.privacyStatus})`);
 
   // Das Vorschaubild braucht einen per Telefon bestätigten Kanal. Fehlt das, bleibt das Video trotzdem oben.
+  // Shorts bauen absichtlich kein thumbnail.jpg: dann nichts versuchen statt einen ENOENT-Fehler zu melden.
+  const bilddatei = path.join(ordner, "thumbnail.jpg");
   let vorschaubild = "gesetzt";
-  try {
+  if (!fs.existsSync(bilddatei)) vorschaubild = "keines (Short)";
+  else try {
     await json(
       await fetch(`https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${fertig.id}&uploadType=media`, {
         method: "POST",
         headers: { ...auth, "Content-Type": "image/jpeg" },
-        body: fs.readFileSync(path.join(ordner, "thumbnail.jpg")),
+        body: fs.readFileSync(bilddatei),
       }),
       "Vorschaubild",
     );
