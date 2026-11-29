@@ -16,7 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { frage } from "./claude.js";
+import { frage, BILDMODELL } from "./claude.js";
 
 const ausfuehren = promisify(execFile);
 
@@ -91,7 +91,7 @@ async function beurteile(name, foto, standbilder) {
       `Sei streng: Im Zweifel gilt ein Standbild als nicht treu. Gib über clip_beurteilen das letzte ` +
       `Standbild an, bis zu dem alle treu sind.`,
   });
-  const urteil = await frage({ system: "Du bist Bildredaktor eines Motorradkanals.", effort: "low", maxTokens: 8000, werkzeug: KONTROLLE, inhalt });
+  const urteil = await frage({ system: "Du bist Bildredaktor eines Motorradkanals.", effort: "low", modell: BILDMODELL, maxTokens: 8000, werkzeug: KONTROLLE, inhalt });
   const bis = Number.isInteger(urteil.treu_bis) ? Math.min(4, urteil.treu_bis) : -1;
   return { nutz: bis < 0 ? 0 : bis === 4 ? 5 : PRUEFZEITEN[bis], begruendung: urteil.begruendung };
 }

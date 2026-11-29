@@ -7,7 +7,7 @@
  *  3. pruefe     - vergleicht jede Zahl im Skript mit dem Faktenblatt.
  * Die Kanalbeschreibung verspricht geprüfte Fakten; Schritt 3 löst das ein.
  */
-import { frage } from "./claude.js";
+import { frage, BILDMODELL } from "./claude.js";
 
 const text = { type: "string" };
 const liste = (items) => ({ type: "array", items });
@@ -223,6 +223,7 @@ export async function waehleBilder(name, vorschauen) {
   const ergebnis = await frage({
     system: "Du bist Bildredaktor eines Motorradkanals und sehr streng bei der Modellzuordnung.",
     effort: "low",
+    modell: BILDMODELL,
     maxTokens: 8000,
     werkzeug: AUSWAHL,
     inhalt,
