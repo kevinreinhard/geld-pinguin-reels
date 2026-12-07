@@ -173,29 +173,45 @@ async function main() {
 
   let kandidaten;
   let skripte = [];
+  let erledigt = [];
   if (muster) {
     const m = lies("motorrad/shorts-muster.json");
     kandidaten = m.map((e) => e.modell);
     skripte = m.map((e) => e.skript);
   } else {
     const { rechercheShorts } = await import("./skript.js");
-    const erledigt = fs.existsSync(HISTORIE) ? lies(HISTORIE).map((e) => e.thema).slice(-400) : [];
+    erledigt = fs.existsSync(HISTORIE) ? lies(HISTORIE).map((e) => e.thema).slice(-400) : [];
     console.log(`Recherche für ${ANZAHL} Shorts (${erledigt.length} bisherige) ...`);
     kandidaten = await rechercheShorts(Math.max(4, ANZAHL * 2), erledigt);
   }
   schreib(`${B}/faktenblatt.json`, kandidaten);
 
   let fertig = 0;
-  for (const [i, modell] of kandidaten.entries()) {
-    if (fertig === ANZAHL) break;
-    console.log(`Short ${fertig + 1}: ${modell.name} – ${modell.winkel}`);
-    try {
-      await baue(modell, fertig + 1, skripte[i]);
-      fertig++;
-    } catch (e) {
-      console.log(`  übersprungen: ${e.message}`);
-      fs.rmSync(`${B}/${fertig + 1}`, { recursive: true, force: true });
+  const abarbeiten = async (liste, skriptListe = []) => {
+    for (const [i, modell] of liste.entries()) {
+      if (fertig === ANZAHL) break;
+      console.log(`Short ${fertig + 1}: ${modell.name} – ${modell.winkel}`);
+      try {
+        await baue(modell, fertig + 1, skriptListe[i]);
+        fertig++;
+      } catch (e) {
+        console.log(`  übersprungen: ${e.message}`);
+        fs.rmSync(`${B}/${fertig + 1}`, { recursive: true, force: true });
+      }
     }
+  };
+  await abarbeiten(kandidaten, skripte);
+
+  // Liefert die Recherche zu wenige Modelle oder scheitern alle (meist an Fotos), genau eine zweite Runde
+  // ohne die schon versuchten Modelle.
+  if (!muster && !fertig) {
+    const { rechercheShorts } = await import("./skript.js");
+    const versucht = kandidaten.map((m) => `${m.name} – ${m.winkel} (zu wenig Fotos, nicht nochmals)`);
+    console.log(`Zweite Recherche (${kandidaten.length} Modelle gescheitert) ...`);
+    const nachschub = await rechercheShorts(Math.max(4, ANZAHL * 2), [...erledigt, ...versucht]);
+    kandidaten = [...kandidaten, ...nachschub];
+    schreib(`${B}/faktenblatt.json`, kandidaten);
+    await abarbeiten(nachschub);
   }
 
   if (!muster) {
