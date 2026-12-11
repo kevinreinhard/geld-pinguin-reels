@@ -6,3 +6,9 @@ assets/backgrounds/*
 assets/music/*
 !assets/backgrounds/.gitkeep
 !assets/music/.gitkeep
+
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/

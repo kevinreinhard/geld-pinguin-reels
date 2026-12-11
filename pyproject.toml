@@ -1,0 +1,23 @@
+# Prüfwerkzeuge (Code Guardian pyqa-onboard, 11.12.2026). Kein Paket, nur Werkzeug-Konfiguration.
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".venv", "node_modules", "build", "assets"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+warn_return_any = true
+warn_unused_ignores = true
+ignore_missing_imports = true
+exclude = ['^\.venv/', '^node_modules/', '^build/', '^assets/']
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
