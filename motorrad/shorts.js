@@ -15,10 +15,12 @@
  */
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
+import { istUeberlastet, mitNachholen } from "./fotos.js";
 
 const B = "build/motorrad-shorts";
 const HISTORIE = "data/motorrad-shorts.json";
 const MIN_BILDER = 3;
+const NACHHOL_MIN = 10; // je Runde, höchstens zwei Runden; der Workflow bricht nach 60 Minuten ab
 const STIMME = { voice: "de-DE-FlorianMultilingualNeural", rate: "+6%" };
 // Länge des fertigen Videos; short-render.py hängt NACHLAUF_S an den Ton an.
 const MIN_S = 25;
@@ -187,31 +189,34 @@ async function main() {
   schreib(`${B}/faktenblatt.json`, kandidaten);
 
   let fertig = 0;
-  const abarbeiten = async (liste, skriptListe = []) => {
-    for (const [i, modell] of liste.entries()) {
-      if (fertig === ANZAHL) break;
-      console.log(`Short ${fertig + 1}: ${modell.name} – ${modell.winkel}`);
-      try {
-        await baue(modell, fertig + 1, skriptListe[i]);
-        fertig++;
-      } catch (e) {
-        console.log(`  übersprungen: ${e.message}`);
-        fs.rmSync(`${B}/${fertig + 1}`, { recursive: true, force: true });
-      }
-    }
-  };
-  await abarbeiten(kandidaten, skripte);
+  const abarbeiten = (liste, skriptListe = []) =>
+    mitNachholen(
+      liste,
+      async (modell, i) => {
+        console.log(`Short ${fertig + 1}: ${modell.name} – ${modell.winkel}`);
+        try {
+          await baue(modell, fertig + 1, skriptListe[i]);
+          fertig++;
+        } catch (e) {
+          fs.rmSync(`${B}/${fertig + 1}`, { recursive: true, force: true });
+          if (istUeberlastet(e)) throw e;
+          console.log(`  übersprungen: ${e.message}`);
+        }
+      },
+      { budgetMin: NACHHOL_MIN, genug: () => fertig === ANZAHL },
+    );
+  let ohneAntwort = await abarbeiten(kandidaten, skripte);
 
   // Liefert die Recherche zu wenige Modelle oder scheitern alle (meist an Fotos), genau eine zweite Runde
   // ohne die schon versuchten Modelle.
   if (!muster && !fertig) {
     const { rechercheShorts } = await import("./skript.js");
-    const versucht = kandidaten.map((m) => `${m.name} – ${m.winkel} (zu wenig Fotos, nicht nochmals)`);
+    const versucht = kandidaten.filter((m) => !ohneAntwort.includes(m)).map((m) => `${m.name} – ${m.winkel} (zu wenig Fotos, nicht nochmals)`);
     console.log(`Zweite Recherche (${kandidaten.length} Modelle gescheitert) ...`);
     const nachschub = await rechercheShorts(Math.max(4, ANZAHL * 2), [...erledigt, ...versucht]);
     kandidaten = [...kandidaten, ...nachschub];
     schreib(`${B}/faktenblatt.json`, kandidaten);
-    await abarbeiten(nachschub);
+    ohneAntwort = await abarbeiten([...ohneAntwort, ...nachschub]);
   }
 
   if (!muster) {
@@ -219,7 +224,10 @@ async function main() {
     console.log(`Modellverbrauch: ${JSON.stringify(verbrauch)}`);
   }
   console.log(`Fertig: ${fertig} von ${ANZAHL} Shorts.`);
-  if (!fertig) throw new Error("Kein einziges Short ist fertig geworden.");
+  if (!fertig) {
+    const grund = ohneAntwort.length ? ` ${ohneAntwort.length} Modelle offen, weil Wikimedia überlastet war.` : "";
+    throw new Error(`Kein einziges Short ist fertig geworden.${grund}`);
+  }
 }
 
 main().catch((e) => {
