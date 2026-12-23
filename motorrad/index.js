@@ -12,11 +12,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { mitNachholen } from "./fotos.js";
 
 const B = "build/motorrad";
 const ANZAHL = 7; // Modelle im Video
 const KANDIDATEN = 12; // recherchiert werden mehr, weil nicht jedes genug Fotos hat
 const MIN_BILDER = 3;
+const NACHHOL_MIN = 20; // so lange dürfen überlastete Fotosuchen wiederholt werden; der Workflow bricht nach 75 Minuten ab
 const STIMME = { voice: "de-DE-FlorianMultilingualNeural", rate: "+3%" };
 
 const args = process.argv.slice(2);
@@ -120,7 +122,14 @@ async function main() {
     const m = lies("motorrad/muster.json");
     ({ thema, skript } = m);
     modelle = m.modelle;
-    for (const modell of modelle) modell.bilder = await holeBilder(modell, false);
+    const ohneAntwort = await mitNachholen(
+      modelle,
+      async (modell) => {
+        modell.bilder = await holeBilder(modell, false);
+      },
+      { budgetMin: NACHHOL_MIN, genug: () => false },
+    );
+    if (ohneAntwort.length) throw new Error(`Wikimedia überlastet, ${ohneAntwort.length} Modelle ohne Fotos - Abbruch.`);
   } else {
     const { recherche, schreibe, pruefe } = await import("./skript.js");
     thema = naechstesThema();
@@ -131,13 +140,19 @@ async function main() {
 
     console.log("2/5 Bilder ...");
     modelle = [];
-    for (const kandidat of kandidaten) {
-      if (modelle.length === ANZAHL) break;
-      kandidat.bilder = await holeBilder(kandidat, true);
-      console.log(`  ${kandidat.name}: ${kandidat.bilder.length} brauchbare Fotos`);
-      if (kandidat.bilder.length >= MIN_BILDER) modelle.push(kandidat);
+    const ohneAntwort = await mitNachholen(
+      kandidaten,
+      async (kandidat) => {
+        kandidat.bilder = await holeBilder(kandidat, true);
+        console.log(`  ${kandidat.name}: ${kandidat.bilder.length} brauchbare Fotos`);
+        if (kandidat.bilder.length >= MIN_BILDER) modelle.push(kandidat);
+      },
+      { budgetMin: NACHHOL_MIN, genug: () => modelle.length === ANZAHL },
+    );
+    if (modelle.length < 5) {
+      const grund = ohneAntwort.length ? `, ${ohneAntwort.length} offen, weil Wikimedia überlastet war` : "";
+      throw new Error(`Nur ${modelle.length} Modelle mit genug Fotos${grund} - Abbruch.`);
     }
-    if (modelle.length < 5) throw new Error(`Nur ${modelle.length} Modelle mit genug Fotos - Abbruch.`);
 
     console.log(`3/5 Skript für ${modelle.length} Modelle ...`);
     skript = await schreibe(thema, modelle);
