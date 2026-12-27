@@ -41,7 +41,7 @@ async function releaseDateien() {
   const res = await fetch(`https://api.github.com/repos/${repo}/releases/tags/reel-media`, {
     headers: {
       Accept: "application/vnd.github+json",
-      "User-Agent": "geld-pinguin-reels",
+      "User-Agent": "youtube",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   });

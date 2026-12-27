@@ -698,9 +698,9 @@ Instagram-Business-Login einrichten</pre></div>
           <p>Der Code liegt fertig auf deinem Rechner. Diese vier Zeilen schieben ihn zu GitHub, wo die Automatisierung dann läuft.</p>
           <div class="code">
             <button class="copy" type="button">Kopieren</button>
-            <pre>cd C:\Users\kevin\geld-pinguin-reels
+            <pre>cd C:\Jarvis\Claude\youtube
 git remote -v
-gh repo create geld-pinguin-reels --public --source=. --push</pre>
+gh repo create youtube --public --source=. --push</pre>
           </div>
           <p>Ein lokales Git-Repo mit zwei Commits ist bereits angelegt, du musst also nichts mehr initialisieren.</p>
           <div class="note">
@@ -740,7 +740,7 @@ gh repo create geld-pinguin-reels --public --source=. --push</pre>
             <li><b>Token name</b>: <code>geld-pinguin-token-refresh</code>, nur für dich sichtbar</li>
             <li><b>Resource owner</b>: dein eigenes Konto, nicht eine Organisation</li>
             <li><b>Expiration</b>: 1 Jahr, das Maximum bei Fine-grained-Tokens</li>
-            <li><b>Repository access</b>: <b>Only select repositories</b> → <code>geld-pinguin-reels</code> auswählen, nicht „All repositories"</li>
+            <li><b>Repository access</b>: <b>Only select repositories</b> → <code>youtube</code> auswählen, nicht „All repositories"</li>
             <li><b>Repository permissions</b>: in der langen Liste steht alles auf <em>No access</em>. Du brauchst genau eine Änderung: <b>Secrets → Read and write</b></li>
             <li><b>Generate token</b> → kopieren, beginnt mit <code>github_pat_</code></li>
             <li>Als Secret <code>GH_PAT</code> im Repo hinterlegen</li>
@@ -764,7 +764,7 @@ gh repo create geld-pinguin-reels --public --source=. --push</pre>
               <button class="copy" type="button">Kopieren</button>
               <pre>curl -o /dev/null -w '%{http_code}\n' \
   -H "Authorization: Bearer DEIN_PAT" \
-  https://api.github.com/repos/kevinreinhard/geld-pinguin-reels/actions/secrets/public-key</pre>
+  https://api.github.com/repos/kevinreinhard/youtube/actions/secrets/public-key</pre>
             </div>
           </div>
           <div class="note">
@@ -858,9 +858,9 @@ npm run youtube-auth</pre>
       <h3>3. Secrets setzen</h3>
       <div class="code">
         <button class="copy" type="button">Kopieren</button>
-        <pre>gh secret set YT_CLIENT_ID --repo kevinreinhard/geld-pinguin-reels
-gh secret set YT_CLIENT_SECRET --repo kevinreinhard/geld-pinguin-reels
-gh secret set YT_REFRESH_TOKEN --repo kevinreinhard/geld-pinguin-reels</pre>
+        <pre>gh secret set YT_CLIENT_ID --repo kevinreinhard/youtube
+gh secret set YT_CLIENT_SECRET --repo kevinreinhard/youtube
+gh secret set YT_REFRESH_TOKEN --repo kevinreinhard/youtube</pre>
       </div>
 
       <div class="note calm">
@@ -992,7 +992,7 @@ gh secret set YT_REFRESH_TOKEN --repo kevinreinhard/geld-pinguin-reels</pre>
     </section>
 
     <footer>
-      <p>Der vollständige Code liegt unter <code>C:\Users\kevin\geld-pinguin-reels</code>. Die Kurzfassung dieser Anleitung steht dort auch als <code>SETUP.md</code>.</p>
+      <p>Der vollständige Code liegt unter <code>C:\Jarvis\Claude\youtube</code>. Die Kurzfassung dieser Anleitung steht dort auch als <code>SETUP.md</code>.</p>
       <p>Fortschritt wird nur in diesem Browser gespeichert.</p>
     </footer>
 

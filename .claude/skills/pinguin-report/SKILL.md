@@ -10,7 +10,7 @@ Beantwortet die Frage „läuft der Kanal?" mit gemessenen Zahlen statt mit Verm
 ## Ablauf
 
 Beide Skripte brauchen Zugangsdaten in der Umgebung. Sind sie nicht gesetzt, frag
-danach, statt zu raten — sie stehen als Secrets im Repo `kevinreinhard/geld-pinguin-reels`.
+danach, statt zu raten — sie stehen als Secrets im Repo `kevinreinhard/youtube`.
 
 ```bash
 node scripts/insights.js   # braucht IG_ACCESS_TOKEN

@@ -84,11 +84,11 @@ verknüpftes Konto postest. Erst wenn fremde Konten dazukommen, wird Review fäl
 ## 4. GitHub-Repository anlegen
 
 ```bash
-cd C:\Users\kevin\geld-pinguin-reels
+cd C:\Jarvis\Claude\youtube
 git init -b main
 git add .
 git commit -m "Reel-Automatisierung fuer geld.pinguin"
-gh repo create geld-pinguin-reels --public --source=. --push
+gh repo create youtube --public --source=. --push
 ```
 
 > **Warum öffentlich?** Instagram lädt das fertige Video per HTTPS von einer
@@ -117,7 +117,7 @@ Fine-grained tokens → Generate new token)
 1. **Token name**: `geld-pinguin-token-refresh`
 2. **Resource owner**: dein eigenes Konto, keine Organisation
 3. **Expiration**: 1 Jahr, mehr geht bei Fine-grained-Tokens nicht
-4. **Repository access**: *Only select repositories* → `geld-pinguin-reels`
+4. **Repository access**: *Only select repositories* → `youtube`
 5. **Repository permissions**: genau eine Änderung, **Secrets → Read and write**.
    *Metadata → Read-only* schaltet GitHub automatisch dazu, alles andere bleibt
    auf *No access*. Mehr braucht `gh secret set` nicht.
@@ -135,7 +135,7 @@ Fine-grained tokens → Generate new token)
 >
 > ```bash
 > curl -o /dev/null -w '%{http_code}
-' -H "Authorization: Bearer DEIN_PAT" >   https://api.github.com/repos/kevinreinhard/geld-pinguin-reels/actions/secrets/public-key
+' -H "Authorization: Bearer DEIN_PAT" >   https://api.github.com/repos/kevinreinhard/youtube/actions/secrets/public-key
 > ```
 
 > **Erst ab 24 Stunden testbar:** Instagram verlängert einen Token erst, wenn er

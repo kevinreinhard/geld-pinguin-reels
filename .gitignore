@@ -6,3 +6,11 @@ assets/backgrounds/*
 assets/music/*
 !assets/backgrounds/.gitkeep
 !assets/music/.gitkeep
+
+# Interne Arbeitsdateien, das Repo ist oeffentlich
+/.code-guardian-*
+/.audit-log.md
+/.task-journal.md
+/.goals/
+/.claude/worktrees/
+/.claude/settings.local.json

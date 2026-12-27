@@ -99,7 +99,7 @@ const server = http.createServer(async (req, res) => {
     console.log(d.refresh_token);
     console.log("\n" + "=".repeat(64));
     console.log("\nAls GitHub-Secret hinterlegen:");
-    console.log("  gh secret set YT_REFRESH_TOKEN --repo kevinreinhard/geld-pinguin-reels");
+    console.log("  gh secret set YT_REFRESH_TOKEN --repo kevinreinhard/youtube");
     server.close();
   } catch (e) {
     console.error("\nFEHLER beim Tausch des Codes: " + e.message);
