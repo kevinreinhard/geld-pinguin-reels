@@ -150,6 +150,9 @@ async function baue(modell, nr, fertigesSkript) {
     // Im Bild ohne Klammerzusatz wie «(RN29, 2013–2016)», sonst wird die Kopfzeile klein.
     name: modell.name.replace(/\s*\([^)]*\)/g, "").trim() || modell.name,
     hook: skript.hook,
+    // Ältere Skripte haben frage und punkte nicht; short-render.py hat dafür einen Rückfall.
+    frage: skript.frage,
+    punkte: skript.punkte,
     kennzahlen: skript.kennzahlen,
     audio,
     woerter,

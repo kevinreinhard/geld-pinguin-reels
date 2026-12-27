@@ -7,33 +7,41 @@
   "skript": {
     "titel": "Schnittprobe: zwei Motorräder im Kurzvergleich",
     "thumbnailText": "NUR EINE PROBE",
-    "beschreibung": "Technische Probe der Schnittstrecke. Wird nicht veröffentlicht.",
+    "beschreibung": "Technische Probe, Werte ungeprüft. Wird nicht veröffentlicht.",
     "tags": ["probe"],
-    "intro": "Das ist eine technische Probe. Sie zeigt, ob Bild, Ton und Einblendungen zusammenpassen. Zwei Motorräder, zwei kurze Abschnitte, dann ist Schluss.",
+    "intro": "Zwei beliebte Mittelklasse-Motorräder, ein kurzer Vergleich. Du siehst Leistung, Gewicht und Sitzhöhe nebeneinander, und worauf du bei der Besichtigung achten solltest. Am Ende steht fest, welche der beiden besser zu dir passt. Das ist eine Probe für Bild und Ton, die Werte sind nicht geprüft.",
     "modelle": [
       {
         "nr": 2,
         "rang": 2,
         "name": "Yamaha MT-07",
         "kennzahlen": [
-          { "label": "Abschnitt", "wert": "Probe" },
-          { "label": "Zweck", "wert": "Schnitt" },
-          { "label": "Zahlen", "wert": "keine" }
+          { "label": "Leistung", "wert": "73 PS" },
+          { "label": "Gewicht", "wert": "184 kg" },
+          { "label": "Sitzhöhe", "wert": "805 mm" }
         ],
-        "text": "Platz zwei in dieser Probe: die Yamaha MT-07. In diesem Abschnitt stehen absichtlich keine Fakten. Geprüft wird nur, ob die Titelkarte lesbar ist, ob die drei Kästen unten sauber sitzen und ob die Bauchbinde danach erscheint. Der Abschnitt ist lang genug für drei Einstellungen."
+        "text": "Platz zwei: die Yamaha MT-07. Zwei Zylinder, 73 PS und viel Druck von unten. Sie passt zu Fahrern, die nach dem Aufstieg mehr wollen, ohne gleich ein schweres Motorrad zu kaufen. Bei der Besichtigung schaust du zuerst auf die Kette. Hängt sie durch oder ist sie trocken, wurde bei der Pflege gespart. Danach prüfst du die Gabel auf Ölspuren und lässt dir das Serviceheft zeigen. Fehlt es, gehört das in den Preis. Fahre auch eine Runde mit kaltem Motor, denn so hörst du am besten, wie sie wirklich läuft.",
+        "punkte": [
+          { "anker": "viel Druck von unten", "text": "Druck von unten", "zeichen": "gut" },
+          { "anker": "zuerst auf die Kette", "text": "Kette ansehen", "zeichen": "pruefen" },
+          { "anker": "bei der Pflege gespart", "text": "Trocken? Pflege fehlt", "zeichen": "warnung" },
+          { "anker": "prüfst du die Gabel", "text": "Gabel auf Öl prüfen", "zeichen": "pruefen" },
+          { "anker": "gehört das in den Preis", "text": "Ohne Heft: Preis drücken", "zeichen": "geld" },
+          { "anker": "mit kaltem Motor", "text": "Kaltstart anhören", "zeichen": "pruefen" }
+        ]
       },
       {
         "nr": 1,
         "rang": 1,
         "name": "Honda CB500F",
         "kennzahlen": [
-          { "label": "Abschnitt", "wert": "Probe" },
-          { "label": "Gebraucht ab", "wert": "0000 €" },
-          { "label": "Sehr langes Label", "wert": "Langer Wert 12" }
+          { "label": "Leistung", "wert": "48 PS" },
+          { "label": "Gebraucht ab", "wert": "ab 0000 €" },
+          { "label": "Gewicht", "wert": "189 kg" }
         ],
-        "text": "Platz eins in dieser Probe: die Honda CB500F. Auch hier stehen keine Fakten. Der zweite Abschnitt prüft lange Texte in den Kästen und den Übergang zum Schluss. Danach folgt die Frage an die Zuschauer."
+        "text": "Platz eins: die Honda CB500F. Sie leistet 48 PS und darf damit auch mit dem kleineren Führerschein gefahren werden. Mit rund 189 Kilo ist sie leicht zu rangieren, und die Sitzbank ist niedrig genug für viele Einsteiger. Dieser Abschnitt hat absichtlich keine Stichworte. Darum erscheinen hier nur die gesprochenen Zahlen im Bild. Achte beim Kauf auf gleichmässig abgefahrene Reifen und auf einen sauberen Leerlauf. Wer vor allem pendelt und selten zu zweit fährt, bekommt hier ein ruhiges, sparsames Motorrad ohne grosse Überraschungen."
       }
     ],
-    "outro": "Das war die Probe. Wenn Bild und Ton bis hierher zusammenpassen, läuft der Schnitt."
+    "outro": "Das war die Probe mit zwei Plätzen. Die Yamaha ist die kräftigere, die Honda die einfachere. Welches Motorrad fehlt dir in dieser Liste? Schreib es in die Kommentare."
   }
 }

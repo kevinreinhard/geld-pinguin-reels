@@ -2,84 +2,48 @@
 
 Aufruf: python motorrad/short-render.py build/motorrad-shorts/1/plan.json
 
-Aufbau des Bildes (1080x1920): Das Foto füllt das ganze Hochformat und fährt seitlich
-über das Motorrad, alle 2 bis 3 Sekunden wechselt die Einstellung. Modellname, Aufhänger
-und die drei Kennzahlen stehen nur in den ersten 2 Sekunden und in der letzten Einstellung
-im Bild; dazwischen liegen nur Bildnachweis und Untertitel über dem Foto.
-Hat ein Bild einen Kling-Clip ("video", "max" in Sekunden), läuft statt der Fahrt der
-geprüfte Anfang des Clips, auf die Länge der Einstellung gestreckt und auf das Hochformat beschnitten.
+Aufbau des Bildes (1080x1920): Das Foto füllt das ganze Hochformat, rund alle 2 Sekunden wechselt auf einem
+Wortanfang die Einstellung und mit ihr die Kamerabewegung. Darüber laufen:
+  - Einstieg: die Frage steht im ersten Bild und schlägt dann Wort für Wort ein
+  - danach oben je Punkt ein Stichwort, sobald er gesprochen wird, und die drei Kennzahlen, die hochzählen
+  - Schluss: die Frage nach dem nächsten Modell und die Kennzahlen nochmals
+  - immer: Untertitel mit hervorgehobenem gesprochenem Wort und der Bildnachweis
+Hat ein Bild einen Kling-Clip ("video", "max" in Sekunden), läuft statt der Fahrt der geprüfte Anfang des Clips.
 Rechts und ganz unten bleibt frei, dort liegen die Knöpfe und der Titel von YouTube.
+
+Die Bausteine (Zahlen, Stichworte, Kamera, Schriftbilder) stehen in render.py.
 """
 import json
 import os
-import subprocess
+import re
 import sys
+from functools import lru_cache
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image
 
-W, H, FPS = 1080, 1920, 30
-MIN_BREITE = 1300  # so breit ist das Foto mindestens, damit auch Hochformate eine Fahrt bekommen
-KARTE_S = 2  # so lange stehen Name und Kennzahlen am Anfang im Bild
-KENN_Y = 1260
-DUNKEL, AKZENT, WEISS = (16, 20, 24), (255, 107, 26), (255, 255, 255)
+from render import (AKZENT, DUNKEL, FOLGE, FPS, SCHNITTARTEN, WEISS, ZAHL, anker_zeit, anteil, clip_bilder, ffmpeg, foto_bilder,
+                    kasten_bild, kennzahl_zeit, lies, lies_woerter, liste, parallel, passend, rechne_clip, schnitte, setze,
+                    stichworte, text_bild, textbreite, tondauer, umbruch, weich, zahlen_belegt, zeichne_kennzahlen, zeichne_schlagzeile,
+                    zeichne_stichwort)
+
+W, H = 1080, 1920
 RAND = 50
 NUTZBAR = 900  # rechts davon liegen die Knöpfe von YouTube
-
-SCHRIFTEN = {
-    "titel": ["assets/fonts/Anton-Regular.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-              "C:/Windows/Fonts/impact.ttf"],
-    "fett": ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "C:/Windows/Fonts/arialbd.ttf"],
-    "normal": ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "C:/Windows/Fonts/arial.ttf"],
-}
-
-
-def schrift(art, groesse):
-    for pfad in SCHRIFTEN[art]:
-        if os.path.exists(pfad):
-            return ImageFont.truetype(pfad, groesse)
-    return ImageFont.load_default(groesse)
+KOPF_Y, STICHWORT_Y, KENN_Y, UNTERTITEL_Y = 226, 330, 1260, 1450
+TAKT_S = 2.2
+EINSTIEG_S = 2.6  # rund so lange steht die Frage
+KENN_S = 3.0
+SCHLUSS_S = 3.0  # Schlusskarte, wenn der Schlusssatz im Ton nicht zu finden ist
+SCHLUSSSATZ = "Welches Modell als Nächstes"  # schreibt skript.js wörtlich vor
+FRAGE_OHNE = "Gebraucht ein guter Kauf?"  # wenn das Skript keine Frage mitgibt
 
 
-def passend(zeichner, text, art, groesse, breite, kleinste=14):
-    while groesse > kleinste and zeichner.textlength(text, font=schrift(art, groesse)) > breite:
-        groesse -= 2
-    return schrift(art, groesse)
-
-
-def rahmen(plan, credit, voll):
-    """Alles über dem Foto, der Rest ist durchsichtig. Immer: dunkler Verlauf unten für die Untertitel und
-    der Bildnachweis. Mit `voll` zusätzlich Verlauf oben, Modellname, Aufhänger und Kennzahlen."""
-    # Deckkraft je Zeile: oben von 200 auf 0 (bis Zeile 640), unten von 0 auf 150 (Zeile 1150 bis 1600).
-    maske = Image.new("L", (1, H))
-    maske.putdata([round(max(200 * (1 - y / 640) if voll else 0, 150 * min(1, (y - 1150) / 450), 0)) for y in range(H)])
-    bild = Image.new("RGBA", (W, H), (*DUNKEL, 255))
-    bild.putalpha(maske.resize((W, H)))
-    z = ImageDraw.Draw(bild)
-
-    if credit:
-        font = passend(z, credit, "normal", 20, NUTZBAR - RAND)
-        z.text((RAND, KENN_Y - 36), credit, font=font, fill=WEISS, stroke_width=2, stroke_fill=(0, 0, 0))
-    if not voll:
-        return bild
-
-    z.rectangle([RAND, 232, RAND + 10, 462], fill=AKZENT)
-    z.text((RAND + 34, 226), "MOTORRAD KOMPASS", font=schrift("fett", 30), fill=AKZENT)
-    name = plan["name"].upper()
-    z.text((RAND + 34, 264), name, font=passend(z, name, "titel", 112, W - 2 * RAND - 34, kleinste=56), fill=WEISS)
-    z.text((RAND + 34, 412), plan["hook"], font=passend(z, plan["hook"], "fett", 42, W - 2 * RAND - 34, kleinste=26),
-           fill=(225, 228, 232))
-
-    kennzahlen = plan.get("kennzahlen", [])[:3]
-    abstand, y = 16, KENN_Y
-    feld = (NUTZBAR - RAND - abstand * (len(kennzahlen) - 1)) // max(1, len(kennzahlen))
-    for i, k in enumerate(kennzahlen):
-        x = RAND + i * (feld + abstand)
-        z.rounded_rectangle([x, y, x + feld, y + 150], radius=14, fill=(*DUNKEL, 235))
-        z.rectangle([x, y, x + feld, y + 6], fill=AKZENT)
-        label = k["label"].upper()
-        z.text((x + 20, y + 22), label, font=passend(z, label, "fett", 24, feld - 40), fill=(200, 205, 210))
-        z.text((x + 20, y + 58), k["wert"], font=passend(z, k["wert"], "titel", 62, feld - 40, kleinste=30), fill=WEISS)
-    return bild
+def frage_von(plan, woerter):
+    """Die Frage für den Einstieg. Eine Zahl darin muss gesprochen werden oder eine Kennzahl sein."""
+    for text in (plan.get("frage"), plan.get("hook")):
+        if isinstance(text, str) and text.strip().endswith("?") and zahlen_belegt(text, woerter, plan.get("kennzahlen", [])):
+            return text.strip()
+    return FRAGE_OHNE
 
 
 def gruppen(woerter):
@@ -97,124 +61,160 @@ def gruppen(woerter):
     return aus
 
 
-def ass_zeit(sekunden):
-    h, rest = divmod(max(0.0, sekunden), 3600)
-    m, s = divmod(rest, 60)
-    return f"{int(h)}:{int(m):02d}:{s:05.2f}"
+@lru_cache(maxsize=2)
+def verlauf(voll):
+    """Deckkraft je Zeile: oben von 140 auf 0 (bis Zeile 760, nur mit `voll`), unten von 0 auf 150 (Zeile 1150 bis 1600)."""
+    maske = Image.new("L", (1, H))
+    maske.putdata([round(max(140 * (1 - y / 760) if voll else 0, 150 * min(1, (y - 1150) / 450), 0)) for y in range(H)])
+    return maske.resize((W, H))
 
 
-def untertitel(woerter, pfad):
-    kopf = (
-        "[Script Info]\nScriptType: v4.00+\n"
-        f"PlayResX: {W}\nPlayResY: {H}\nWrapStyle: 2\n\n"
-        "[V4+ Styles]\n"
-        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, "
-        "Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, "
-        "MarginR, MarginV, Encoding\n"
-        # Oben mittig ausgerichtet, MarginV = Abstand von oben; rechts Platz für die Knöpfe.
-        "Style: U,Anton,84,&H00FFFFFF,&H00FFFFFF,&H00000000,&H96000000,0,0,0,0,100,100,1,0,1,5,2,8,50,180,1470,1\n\n"
-        "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
-    )
-    teile = gruppen(woerter)
-    zeilen = []
-    for i, gruppe in enumerate(teile):
-        ende = teile[i + 1][0]["start"] if i + 1 < len(teile) else gruppe[-1]["end"] + 0.4
-        ende = min(ende, gruppe[-1]["end"] + 0.6)
-        text = " ".join(w["text"] for w in gruppe).upper().replace("{", "").replace("}", "")
-        zeilen.append(f"Dialogue: 0,{ass_zeit(gruppe[0]['start'])},{ass_zeit(ende)},U,,0,0,0,,{text}")
-    with open(pfad, "w", encoding="utf-8") as f:
-        f.write(kopf + "\n".join(zeilen) + "\n")
+class Buehne:
+    """Zeichnet die ganze Grafik des Shorts; `t` in Sekunden ab Videobeginn."""
+
+    def __init__(self, plan, woerter, gesamt):
+        self.name = plan["name"].upper()
+        self.kennzahlen = plan.get("kennzahlen", [])[:3]
+        self.frage = frage_von(plan, woerter)
+        hook = plan.get("hook") or ""
+        self.hook = hook if hook != self.frage and zahlen_belegt(hook, woerter, self.kennzahlen) else ""
+        dauer = gesamt / FPS
+        satz = anker_zeit(SCHLUSSSATZ, woerter)
+        self.schluss = satz if satz and dauer / 2 < satz < dauer - 1.5 else dauer - SCHLUSS_S
+        # Der Einstieg endet mit dem ersten Schnitt, der auf einen Wortanfang fällt.
+        starts = schnitte(gesamt, woerter, EINSTIEG_S)
+        self.einstieg = min(starts[1] if len(starts) > 1 else gesamt, 3.4 * FPS) / FPS
+        self.schnitte = schnitte(gesamt, woerter, TAKT_S, [round(self.einstieg * FPS), round(self.schluss * FPS)])
+        self.punkte = [p for p in stichworte(plan.get("punkte"), woerter, self.kennzahlen)
+                       if self.einstieg <= p["start"] < self.schluss - 0.8]
+        # Die Kästen kommen, wenn eine der Zahlen gesprochen wird, sonst gleich nach dem Einstieg.
+        ab = kennzahl_zeit(woerter, self.kennzahlen, self.einstieg, self.schluss - 1.5) or self.einstieg + 0.15
+        self.kenn = (ab, min(ab + KENN_S, self.schluss))
+        self.durchgehend = self.schluss - self.kenn[1] < 2  # so kurz vor dem Schluss bleiben sie bis zum Ende stehen
+        self.punkte = [p for p in self.punkte if not (ab - 0.5 <= p["start"] < self.kenn[1] and re.search(ZAHL, p["text"]))]
+        for p in self.punkte:
+            p["ende"] = min(p["ende"], self.schluss)
+        self.gruppen = gruppen(woerter)
+
+    def zeichne(self, bild, t, credit):
+        voll = t < self.einstieg or t >= self.schluss
+        bild.paste(DUNKEL, (0, 0, W, H), verlauf(voll))
+        if credit:
+            groesse = passend(credit, "normal", 20, NUTZBAR - RAND - 10, kleinste=18)
+            for i, zeile in enumerate(reversed(umbruch(credit, "normal", groesse, NUTZBAR - RAND - 10))):
+                setze(bild, text_bild(zeile, "normal", groesse, WEISS, 2), RAND, KENN_Y - 40 - 26 * i)
+        if t < self.einstieg:
+            self.kopf_einstieg(bild, t)
+        elif t < self.schluss:
+            self.kopf_schlicht(bild, t)
+            for p in self.punkte:
+                zeichne_stichwort(bild, t, p, RAND, STICHWORT_Y, W - 2 * RAND, 92)
+            self.kaesten(bild, t, self.kenn[0], 1e9 if self.durchgehend else self.kenn[1])
+        else:
+            self.kopf_schluss(bild, t - self.schluss)
+            self.kaesten(bild, t, self.kenn[0] if self.durchgehend else self.schluss + 0.1, 1e9)
+        self.untertitel(bild, t)
+
+    def kaesten(self, bild, t, start, ende):
+        zeichne_kennzahlen(bild, t, self.kennzahlen, start, ende, RAND, KENN_Y, NUTZBAR - RAND, 172, 14, 74)
+
+    def kopf_einstieg(self, bild, t):
+        setze(bild, text_bild(self.name, "titel", passend(self.name, "titel", 60, W - 2 * RAND - 34), AKZENT), RAND + 34, KOPF_Y)
+        unten = zeichne_schlagzeile(bild, t, 0, self.frage, RAND + 34, 320, W - 2 * RAND - 60, 150, 3)
+        if self.hook:
+            p = weich(anteil(t, 1.0, 0.3))
+            text = text_bild(self.hook, "fett", passend(self.hook, "fett", 42, NUTZBAR - RAND - 44), WEISS, 2)
+            setze(bild, text, RAND + 34 - round(60 * (1 - p)), unten + 16, p)
+        # Der Strich wächst mit der Frage nach unten.
+        bild.paste(AKZENT, (RAND, KOPF_Y + 10, RAND + 10, KOPF_Y + 10 + round((unten - KOPF_Y - 10) * weich(anteil(t, -0.1, 0.6)))))
+
+    def kopf_schlicht(self, bild, t):
+        p = weich(anteil(t, self.einstieg, 0.3))
+        text = text_bild(self.name, "titel", passend(self.name, "titel", 40, 600))
+        x = RAND - round((1 - p) * 300)
+        setze(bild, kasten_bild(text.width + 50, 72, (*DUNKEL, 215), leiste="links"), x, KOPF_Y + 6, p)
+        setze(bild, text, x + 30, KOPF_Y + 6 + (72 - text.height) // 2, p)
+
+    def kopf_schluss(self, bild, t):
+        setze(bild, text_bild(self.name, "titel", passend(self.name, "titel", 60, W - 2 * RAND - 34), AKZENT), RAND + 34, KOPF_Y)
+        unten = zeichne_schlagzeile(bild, t, 0, SCHLUSSSATZ + "?", RAND + 34, 320, W - 2 * RAND - 60, 130, 3)
+        setze(bild, text_bild("Schreib es in die Kommentare", "fett", 42, WEISS, 2), RAND + 34, unten + 16, anteil(t, 0.8, 0.3))
+        bild.paste(AKZENT, (RAND, KOPF_Y + 10, RAND + 10, KOPF_Y + 10 + round((unten - KOPF_Y - 10) * weich(anteil(t, -0.1, 0.5)))))
+
+    def untertitel(self, bild, t):
+        for i, gruppe in enumerate(self.gruppen):
+            ende = min(gruppe[-1]["end"] + 0.6, self.gruppen[i + 1][0]["start"] if i + 1 < len(self.gruppen) else 1e9)
+            if gruppe[0]["start"] <= t < ende:
+                break
+        else:
+            return
+        texte = [w["text"].upper() for w in gruppe]
+        breite = NUTZBAR - RAND - 50  # der Kasten um das gesprochene Wort steht seitlich über
+        groesse = passend(" ".join(texte), "titel", 92, breite)
+        luecke = textbreite(" ", "titel", groesse) + 8
+        lagen = [textbreite(x, "titel", groesse) for x in texte]
+        x = RAND + 25 + (breite - sum(lagen) - luecke * (len(texte) - 1)) / 2
+        jetzt = max(k for k, w in enumerate(gruppe) if w["start"] <= t)
+        for k, (text, lage) in enumerate(zip(texte, lagen)):
+            schicht = text_bild(text, "titel", groesse, WEISS, 5)
+            y = UNTERTITEL_Y + (92 - groesse) * 0.75
+            if k == jetzt:
+                p = weich(anteil(t, gruppe[k]["start"], 0.12))
+                kasten = kasten_bild(round(lage) + 28, round(groesse * 1.32), (*AKZENT, 255))
+                setze(bild, kasten, x - 14, y + groesse * 0.12, 1, 0.8 + 0.2 * p)
+            setze(bild, schicht, x - 6, y - 5)
+            x += lage + luecke
 
 
-def ffmpeg(*argumente):
-    subprocess.run(["ffmpeg", "-y", "-v", "error", *argumente], check=True)
+@lru_cache(maxsize=1)
+def buehne(plan_pfad, gesamt):
+    plan = lies(plan_pfad)
+    return Buehne(plan, lies_woerter(plan.get("woerter")), gesamt)
 
 
-def tondauer(pfad):
-    aus = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", pfad],
-        check=True, capture_output=True, text=True,
-    ).stdout
-    return float(aus.strip())
+def einstellung(auftrag):
+    b = buehne(auftrag["plan"], auftrag["gesamt"])
+    if auftrag["video"]:
+        quelle = clip_bilder(auftrag["video"], auftrag["max"], auftrag["bilder"], (W, H), auftrag["zweite_runde"])
+    else:
+        quelle = foto_bilder(auftrag["foto"], (W, H), auftrag["fahrt"], auftrag["bilder"], auftrag["ein"], auftrag["aus"])
+    rechne_clip(auftrag["ziel"], (W, H), 20, quelle,
+                lambda bild, n: b.zeichne(bild, (auftrag["start"] + n) / FPS, auftrag["credit"]))
+    return auftrag["ziel"]
 
 
 def main():
-    plan = json.load(open(sys.argv[1], encoding="utf-8"))
+    plan = lies(sys.argv[1])
     ordner = os.path.dirname(sys.argv[1])
     arbeit = os.path.join(ordner, "schnitt")
     os.makedirs(arbeit, exist_ok=True)
 
     gesamt = round((tondauer(plan["audio"]) + 0.7) * FPS)
-    anzahl = max(3, round(gesamt / FPS / 2.5))
-    je, rest = divmod(gesamt, anzahl)
-
-    clips = []
-    for n in range(anzahl):
-        bilder = je + (1 if n < rest else 0)
-        eintrag = plan["bilder"][n % len(plan["bilder"])]
-        foto = ImageOps.exif_transpose(Image.open(eintrag["datei"])).convert("RGB")
-        # Formatfüllend: Höhe = Bildhöhe, die Überbreite ist der Weg für die Kamerafahrt.
-        # Kommt ein Foto zum zweiten Mal dran, dann näher, damit es nicht dieselbe Einstellung ist.
-        durchlauf = n // len(plan["bilder"])
-        faktor = max(H / foto.height, MIN_BREITE / foto.width) * (1.25 if durchlauf % 2 else 1)
-        gross = foto.resize((round(foto.width * faktor), round(foto.height * faktor)), Image.LANCZOS)
-        oben = (gross.height - H) // 2
-        gross = gross.crop((0, oben, gross.width, oben + H))
-        quelle = os.path.join(arbeit, f"foto-{n:02d}.jpg")
-        gross.save(quelle, quality=92)
-        karte = os.path.join(arbeit, f"karte-{n:02d}.png")
-        rahmen(plan, eintrag.get("credit", ""), True).save(karte)
-        schlicht = os.path.join(arbeit, f"schlicht-{n:02d}.png")
-        rahmen(plan, eintrag.get("credit", ""), False).save(schlicht)
-        # Name und Kennzahlen: in der ersten Einstellung KARTE_S lang, in der letzten ganz, sonst nie.
-        grenze = bilder if n == anzahl - 1 else min(bilder, KARTE_S * FPS) if n == 0 else 0
-        drueber = (
-            f"[bg][1:v]overlay=0:0:format=auto:enable='lt(n,{grenze})'[mitkarte];"
-            f"[mitkarte][2:v]overlay=0:0:format=auto:enable='gte(n,{grenze})',format=yuv420p[v]"
-        )
-
-        ziel = os.path.join(arbeit, f"clip-{n:02d}.mp4")
-        if eintrag.get("video"):
-            # Nur der geprüfte Anfang, gestreckt auf die Einstellung; beim zweiten Durchlauf
-            # durch die Bilder rückwärts, damit sich derselbe Clip nicht gleich wiederholt.
-            laenge = bilder / FPS
-            nutz = min(eintrag["max"], laenge)
-            rueck = ",reverse" if durchlauf % 2 else ""
-            filter_ = (
-                f"[0:v]trim=0:{nutz:.3f},setpts=PTS-STARTPTS{rueck},setpts={laenge / nutz:.4f}*PTS,fps={FPS},"
-                f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H}[bg];" + drueber
-            )
-            eingabe = ["-i", eintrag["video"]]
-        else:
-            # Fahrt über 30 % der Überbreite: abwechselnd von vorn und von hinten zur Mitte des Fotos.
-            weg = gross.width - W
-            von, bis = (0.2 * weg, 0.5 * weg) if n % 2 == 0 else (0.8 * weg, 0.5 * weg)
-            filter_ = f"[0:v]crop={W}:{H}:'{von:.1f}+({bis - von:.1f})*n/{bilder}':0[bg];" + drueber
-            eingabe = ["-loop", "1", "-framerate", str(FPS), "-i", quelle]
-        ffmpeg(*eingabe, "-i", karte, "-i", schlicht, "-filter_complex", filter_, "-map", "[v]", "-frames:v", str(bilder),
-               "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-r", str(FPS), ziel)
-        clips.append(ziel)
-
-    liste = os.path.join(arbeit, "clips.txt")
-    with open(liste, "w", encoding="utf-8") as f:
-        for clip in clips:
-            f.write("file '" + os.path.abspath(clip).replace("\\", "/") + "'\n")
-
-    ass = os.path.join(arbeit, "untertitel.ass").replace("\\", "/")
-    untertitel(json.load(open(plan["woerter"], encoding="utf-8")), ass)
+    starts = buehne(sys.argv[1], gesamt).schnitte
+    auftraege = []
+    for n, (start, ende) in enumerate(zip(starts, starts[1:] + [gesamt])):
+        eintrag, runde = plan["bilder"][n % len(plan["bilder"])], n // len(plan["bilder"])
+        auftraege.append({
+            "plan": sys.argv[1], "gesamt": gesamt, "start": start, "bilder": ende - start,
+            "foto": eintrag["datei"], "credit": eintrag.get("credit", ""), "video": eintrag.get("video"), "max": eintrag.get("max"),
+            # Kommt ein Bild wieder, bekommt das Foto eine andere Fahrt und der Clip läuft rückwärts.
+            "fahrt": FOLGE[(n + runde) % len(FOLGE)], "zweite_runde": runde % 2 == 1,
+            "ein": "hart" if n == 0 else SCHNITTARTEN[1 + n % 2],
+            "aus": "hart" if ende == gesamt else SCHNITTARTEN[1 + (n + 1) % 2],
+            "ziel": os.path.join(arbeit, f"clip-{n:02d}.mp4"),
+        })
+    clips = list(parallel(einstellung, auftraege))
 
     dauer = gesamt / FPS
     video = os.path.join(ordner, "video.mp4")
-    ffmpeg("-f", "concat", "-safe", "0", "-i", liste, "-i", plan["audio"],
-           "-vf", f"subtitles={ass}:fontsdir=assets/fonts",
-           "-af", "apad", "-t", f"{dauer:.4f}",
-           "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-r", str(FPS),
+    ffmpeg("-f", "concat", "-safe", "0", "-i", liste(arbeit, "clips.txt", clips), "-i", plan["audio"],
+           "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", "apad", "-t", f"{dauer:.4f}",
            "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-movflags", "+faststart", video)
 
     kontrolle = os.path.join(ordner, "kontrolle")
     os.makedirs(kontrolle, exist_ok=True)
-    for i, anteil in enumerate([0.04, 0.5, 0.92]):
-        ffmpeg("-ss", f"{dauer * anteil:.2f}", "-i", video, "-frames:v", "1", "-vf", "scale=540:-1",
+    for i, stelle in enumerate([0.04, 0.5, 0.92]):
+        ffmpeg("-ss", f"{dauer * stelle:.2f}", "-i", video, "-frames:v", "1", "-vf", "scale=540:-1",
                os.path.join(kontrolle, f"bild-{i}.jpg"))
 
     print(json.dumps({"ok": True, "dauer": round(dauer, 1), "einstellungen": len(clips)}))

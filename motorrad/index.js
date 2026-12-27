@@ -72,7 +72,7 @@ function sprich(text, name) {
   schreib(cfg, { text, ...STIMME, audio, words: `${B}/ton/${name}-woerter.json` });
   const aus = execFileSync("python", ["src/tts.py", cfg], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
   console.log(`  Ton ${name}: ${aus.trim()}`);
-  return audio;
+  return { audio, woerter: `${B}/ton/${name}-woerter.json` };
 }
 
 function beschreibung(skript, modelle, bilder) {
@@ -182,19 +182,20 @@ async function main() {
   console.log("4/5 Ton ...");
   const segmente = [];
   const titelbilder = skript.modelle.map((m) => fotosVon(m)[0]);
-  segmente.push({ typ: "intro", titelzeile: skript.titel, audio: sprich(skript.intro, "00-intro"), bilder: titelbilder });
+  segmente.push({ typ: "intro", titelzeile: skript.titel, ...sprich(skript.intro, "00-intro"), bilder: titelbilder });
   skript.modelle.forEach((m, i) => {
     segmente.push({
       typ: "modell",
       rang: m.rang,
       name: m.name,
       kennzahlen: m.kennzahlen,
-      audio: sprich(m.text, `${String(i + 1).padStart(2, "0")}-${kuerzel(m.name)}`),
+      punkte: m.punkte, // fehlt in älteren Skripten; render.py zeigt dann die gesprochenen Zahlen
+      ...sprich(m.text, `${String(i + 1).padStart(2, "0")}-${kuerzel(m.name)}`),
       bilder: fotosVon(m),
     });
   });
   const sieger = skript.modelle.at(-1);
-  segmente.push({ typ: "outro", audio: sprich(skript.outro, "99-outro"), bilder: [...titelbilder].reverse() });
+  segmente.push({ typ: "outro", ...sprich(skript.outro, "99-outro"), bilder: [...titelbilder].reverse() });
 
   schreib(`${B}/plan.json`, { segmente, thumbnail: { bild: fotosVon(sieger)[0].datei, text: skript.thumbnailText } });
 

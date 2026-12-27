@@ -3,15 +3,24 @@
     "modell": { "name": "Honda CB500F", "winkel": "Schnittprobe", "suchbegriffe": ["Honda CB500F", "Honda CB 500 F"], "quellen": [] },
     "skript": {
       "titel": "Schnittprobe Short: Honda CB500F",
-      "hook": "Nur eine technische Probe",
-      "beschreibung": "Technische Probe der Shorts-Strecke. Wird nicht veröffentlicht.",
+      "hook": "Drei Griffe vor dem Kauf",
+      "beschreibung": "Technische Probe, Werte ungeprüft. Wird nicht veröffentlicht.",
       "tags": ["probe"],
       "kennzahlen": [
-        { "label": "Abschnitt", "wert": "Probe" },
-        { "label": "Gebraucht ab", "wert": "ab 0000 €" },
-        { "label": "Sehr langes L", "wert": "Langer Wert" }
+        { "label": "Leistung", "wert": "48 PS" },
+        { "label": "Gewicht", "wert": "189 kg" },
+        { "label": "Gebraucht ab", "wert": "ab 0000 €" }
       ],
-      "text": "Das ist eine technische Probe für die Honda CB500F. Sie zeigt, ob Bild, Ton und Untertitel zusammenpassen. In diesem Text stehen absichtlich keine Fakten. Geprüft wird, ob der Modellname oben lesbar ist, ob die drei Kästen sauber unter dem Foto sitzen und ob die Untertitel im Takt der Stimme laufen. Auch lange Wörter wie Gebrauchtmotorradkaufberatung müssen in die Zeile passen. Wenn alles stimmt, läuft der Schnitt."
+      "text": "Diese Honda CB500F sieht gut aus, aber drei Stellen verraten alles. Drei Griffe, bevor du bezahlst. Erstens: Zieh an der Kette. Hat sie viel Spiel, wurde bei der Pflege gespart. Zweitens: Wisch mit dem Finger über die Gabel. Öl am Finger heisst, die Dichtung ist fällig. Drittens: Starte den Motor kalt. Mit 48 PS bleibt sie ideal für Einsteiger. Welches Modell als Nächstes? Schreib es in die Kommentare.",
+      "frage": "Gute CB500F oder Blender?",
+      "punkte": [
+        { "anker": "drei Stellen verraten", "text": "Drei Stellen prüfen", "zeichen": "warnung" },
+        { "anker": "Zieh an der Kette", "text": "Kette ziehen", "zeichen": "pruefen" },
+        { "anker": "bei der Pflege gespart", "text": "Viel Spiel: Finger weg", "zeichen": "warnung" },
+        { "anker": "Finger über die Gabel", "text": "Gabel abwischen", "zeichen": "pruefen" },
+        { "anker": "die Dichtung ist fällig", "text": "Öl? Preis drücken", "zeichen": "geld" },
+        { "anker": "Starte den Motor kalt", "text": "Kaltstart hören", "zeichen": "pruefen" }
+      ]
     }
   },
   {

@@ -23,6 +23,24 @@ const KANAL =
   "Motorradkäufer in Deutschland. Ton: ehrlich, konkret, ruhig, Du-Form. Keine Werbesprüche, keine " +
   "Beleidigungen von Käufern oder Marken, Schwächen werden genannt.";
 
+/** Stichworte fürs Bild; render.py zeigt sie, sobald `anker` gesprochen wird. */
+const PUNKTE = {
+  ...liste(
+    objekt({
+      anker: { type: "string", description: "2-4 aufeinanderfolgende Wörter, buchstabengetreu aus dem gesprochenen Text" },
+      text: { type: "string", description: "Einblendung, höchstens 24 Zeichen, z. B. «Gabel auf Öl prüfen»" },
+      zeichen: { type: "string", enum: ["warnung", "geld", "pruefen", "gut", "ohne"] },
+    }),
+  ),
+  description: "Stichworte, die im Bild erscheinen, sobald die Stelle gesprochen wird",
+};
+
+const punkteRegel = (anzahl) =>
+  `punkte: ${anzahl} Einblendungen in der Reihenfolge des Textes, verteilt über den ganzen Text. anker ist die Stelle im ` +
+  `gesprochenen Text, wörtlich abgeschrieben; text sagt in höchstens 24 Zeichen, worum es dort geht, ohne neue Fakten und ` +
+  `ohne Zahl, die nicht gesprochen wird. zeichen: warnung = Schwachstelle, geld = Kosten, pruefen = Handgriff bei der ` +
+  `Besichtigung, gut = Stärke, sonst ohne.\n\n`;
+
 // ---------------------------------------------------------------- 1. Recherche
 
 const FAKTENBLATT = {
@@ -93,6 +111,7 @@ const VIDEO = {
         name: { type: "string", description: "Kurzer Anzeigename, hoechstens 26 Zeichen, z. B. «Honda CBF 600»" },
         kennzahlen: liste(objekt({ label: text, wert: text })),
         text: { type: "string", description: "Gesprochener Text, 150-180 Wörter" },
+        punkte: PUNKTE,
       }),
     ),
     outro: { type: "string", description: "Gesprochener Schluss, 40-60 Wörter" },
@@ -123,6 +142,7 @@ function skriptAuftrag(thema, modelle) {
     `Einstiegspreis als «ab … €», nie eine Spanne; die Spanne gehört in den gesprochenen Text. Nennt das Thema ` +
     `eine Preisgrenze und reicht die Spanne eines Modells darüber hinaus, sag im Text, welche Baujahre unter ` +
     `der Grenze liegen.\n\n` +
+    punkteRegel("je Modell 4 bis 6") +
     `Titel: weckt Neugier, verspricht nichts, was das Video nicht hält, keine Beschimpfungen.\n\n` +
     `## Faktenblatt\n\n${blatt}\n\n` +
     `Gib das Ergebnis über das Werkzeug video_abgeben ab.`
@@ -181,7 +201,7 @@ export async function pruefe(skript, modelle) {
       `Wertungen («knapp», «deshalb», «riesige Auswahl»), Allgemeinwissen über ein Modell, das im Faktenblatt ` +
       `nur nicht eigens steht (Bauart, Fahrzeugklasse), verkürzte, aber nicht falsche Angaben, und ein Titel, der ` +
       `zuspitzt, ohne zu lügen. Im Zweifel «leicht».\n\n` +
-      `Prüfe jede Zahl und jede Sachaussage im Skript (intro, Modelltexte, kennzahlen, outro, titel) gegen das ` +
+      `Prüfe jede Zahl und jede Sachaussage im Skript (intro, Modelltexte, kennzahlen, punkte, frage, hook, outro, titel) gegen das ` +
       `Faktenblatt. Melde: Zahlen, die abweichen; Aussagen, die im Faktenblatt nicht stehen; Modell und Fakt ` +
       `vertauscht; Titel, der mehr verspricht als der Inhalt hält. Gerundete Werte («rund 190 Kilo» bei 189 kg) ` +
       `sind in Ordnung.\n\n## Faktenblatt\n\n${blatt}\n\n## Skript\n\n${JSON.stringify(skript, null, 1)}\n\n` +
@@ -303,6 +323,8 @@ const SHORT = {
     tags: liste(text),
     kennzahlen: liste(objekt({ label: text, wert: text })),
     text: { type: "string", description: "Gesprochener Text, 58-70 Wörter" },
+    frage: { type: "string", description: "Frage gross im ersten Bild, höchstens 32 Zeichen, endet mit «?»" },
+    punkte: PUNKTE,
   }),
 };
 
@@ -344,6 +366,9 @@ export async function schreibeShort(modell, korrekturen = null, vorher = null) {
     `kommt nicht vor. Preise immer als ungefähre Spanne. Fehlt eine Angabe, lass sie einfach weg.\n\n` +
     `kennzahlen: genau 3, label höchstens 12 Zeichen (z. B. «Leistung», «Gewicht», «Gebraucht ab»), wert ` +
     `höchstens 10 Zeichen (z. B. «48 PS», «189 kg», «ab 3500 €»). Eine Preis-Kennzahl nennt nur den Einstiegspreis.\n\n` +
+    `frage: steht in der ersten Sekunde gross im Bild, höchstens 32 Zeichen, zum Beispiel «Welches Baujahr lohnt sich?». ` +
+    `Sie macht neugierig auf genau das, was der Text beantwortet, und enthält keine Zahl, die nicht gesprochen wird.\n\n` +
+    punkteRegel("2 bis 4") +
     `Titel: weckt Neugier, verspricht nichts, was das Video nicht hält, keine Beschimpfungen, keine Hashtags.\n\n` +
     `## Faktenblatt\n\n### ${modell.name}\n${modell.fakten}\n\n` +
     `Gib das Ergebnis über das Werkzeug short_abgeben ab.`;
