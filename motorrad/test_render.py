@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -402,6 +403,65 @@ class Ganzes(unittest.TestCase):
                 f.write(b"kein Video")
             with self.assertRaises(Exception):
                 list(r.clip_bilder(pfad, 2, 30, (1080, 1920), False))
+
+
+class Lautstaerke(unittest.TestCase):
+    """Beide Programme vom Plan bis zur Datei, mit leisem Ton, der in jedem Abschnitt nach einer Sekunde Stille einsetzt."""
+
+    def ton(self, ordner, name, pegel):
+        pfad = os.path.join(ordner, name)
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "anoisesrc=color=pink:seed=1:r=24000:d=4",
+                        "-af", f"tremolo=f=4:d=0.6,loudnorm=I={pegel}:TP=-3,adelay=1000", "-ar", "24000", "-ac", "1", pfad], check=True)
+        return pfad
+
+    def messung(self, pfad):
+        aus = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", pfad, "-vn", "-af",
+                              "silencedetect=noise=-50dB:d=0.4,ebur128=peak=true", "-f", "null", "-"],
+                             check=True, capture_output=True, text=True).stderr
+        ende = aus[aus.rindex("Summary:"):]
+        return {"lufs": float(re.search(r"I:\s+(\S+) LUFS", ende)[1]), "spitze": float(re.search(r"Peak:\s+(\S+) dBFS", ende)[1]),
+                "einsatz": [float(x) for x in re.findall(r"silence_end: (\S+)", aus)]}
+
+    def pruefe(self, programm, ordner, plan, dauer, einsaetze):
+        pfad = os.path.join(ordner, "plan.json")
+        with open(pfad, "w", encoding="utf-8") as f:
+            json.dump(plan, f)
+        subprocess.run([sys.executable, "-B", programm, pfad], check=True, capture_output=True)
+        video = os.path.join(ordner, "video.mp4")
+        m = self.messung(video)
+        self.assertAlmostEqual(m["lufs"], -16, delta=1)
+        self.assertLessEqual(m["spitze"], -1.5)
+        aus = subprocess.run(["ffprobe", "-v", "error", "-count_packets", "-show_entries",
+                              "stream=codec_type,duration,sample_rate,nb_read_packets", "-of", "json", video],
+                             check=True, capture_output=True, text=True).stdout
+        strom = {x["codec_type"]: x for x in json.loads(aus)["streams"]}
+        self.assertEqual(strom["audio"]["sample_rate"], "44100")
+        self.assertEqual(int(strom["video"]["nb_read_packets"]), round(dauer * r.FPS))
+        self.assertAlmostEqual(float(strom["audio"]["duration"]), dauer, delta=0.1)
+        self.assertGreaterEqual(len(m["einsatz"]), len(einsaetze))
+        for ist, soll in zip(m["einsatz"], einsaetze):
+            self.assertAlmostEqual(ist, soll, delta=0.05)
+
+    def test_short(self):
+        with tempfile.TemporaryDirectory() as o:
+            plan = {"name": "Probe", "hook": "x", "kennzahlen": KENNZAHLEN, "audio": self.ton(o, "ton.wav", -20),
+                    "bilder": [{"datei": foto(o)}]}
+            self.pruefe("motorrad/short-render.py", o, plan, 5.7, [1])
+
+    def test_langes_video_als_ganzes(self):
+        with tempfile.TemporaryDirectory() as o:
+            bild = foto(o)
+            segmente = [
+                {"typ": "intro", "titelzeile": "X"},
+                {"typ": "modell", "rang": 1, "name": "Probe 1", "kennzahlen": KENNZAHLEN[:1]},
+                {"typ": "outro"},
+            ]
+            for i, segment in enumerate(segmente):
+                segment.update({"audio": self.ton(o, f"{i}.wav", -20), "bilder": [{"datei": bild}]})
+            plan = {"segmente": segmente, "thumbnail": {"bild": bild, "text": "Probe"}}
+            self.pruefe("motorrad/render.py", o, plan, 5.8 + 5.5 + 5.8, [1, 6.8, 12.3])
+            # Angepasst wird erst das Ganze: Je Abschnitt würde die Lautstärke an den Übergängen springen.
+            self.assertAlmostEqual(self.messung(os.path.join(o, "schnitt", "ton-01.wav"))["lufs"], -20, delta=1.5)
 
 
 if __name__ == "__main__":

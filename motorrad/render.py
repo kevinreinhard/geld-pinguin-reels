@@ -22,6 +22,9 @@ from functools import lru_cache
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 W, H, FPS = 1920, 1080, 30
+# Lautstärke wie bei geld.pinguin (src/render.js). Der Spitzenwert liegt tiefer, weil AAC beim Kodieren überschiesst:
+# Mit -1.5 kam ein langes Video auf -1.4 dBTP. loudnorm rechnet mit 192 kHz, darum zurück auf 44100.
+TON_FILTER = "loudnorm=I=-16:TP=-1.8:LRA=11,aresample=44100,apad"
 DUNKEL, AKZENT, WEISS, GRAU = (16, 20, 24), (255, 107, 26), (255, 255, 255), (200, 205, 210)
 
 SCHRIFTEN = {
@@ -861,7 +864,8 @@ def main():
     video = os.path.join(ordner, "video.mp4")
     ffmpeg("-f", "concat", "-safe", "0", "-i", liste(arbeit, "clips.txt", clips),
            "-f", "concat", "-safe", "0", "-i", liste(arbeit, "ton.txt", toene),
-           "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", video)
+           "-c:v", "copy", "-af", TON_FILTER, "-t", f"{laufzeit:.4f}",  # über den ganzen Ton, sonst springt die Lautstärke
+           "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", video)
 
     vorschaubild(plan, ordner)
 

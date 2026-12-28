@@ -21,8 +21,8 @@ from functools import lru_cache
 
 from PIL import Image
 
-from render import (AKZENT, DUNKEL, FOLGE, FPS, SCHNITTARTEN, WEISS, ZAHL, anker_zeit, anteil, clip_bilder, ffmpeg, foto_bilder,
-                    kasten_bild, kennzahl_zeit, lies, lies_woerter, liste, parallel, passend, rechne_clip, schnitte, setze,
+from render import (AKZENT, DUNKEL, FOLGE, FPS, SCHNITTARTEN, TON_FILTER, WEISS, ZAHL, anker_zeit, anteil, clip_bilder, ffmpeg,
+                    foto_bilder, kasten_bild, kennzahl_zeit, lies, lies_woerter, liste, parallel, passend, rechne_clip, schnitte, setze,
                     stichworte, text_bild, textbreite, tondauer, umbruch, weich, zahlen_belegt, zeichne_kennzahlen, zeichne_schlagzeile,
                     zeichne_stichwort)
 
@@ -208,7 +208,7 @@ def main():
     dauer = gesamt / FPS
     video = os.path.join(ordner, "video.mp4")
     ffmpeg("-f", "concat", "-safe", "0", "-i", liste(arbeit, "clips.txt", clips), "-i", plan["audio"],
-           "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", "apad", "-t", f"{dauer:.4f}",
+           "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", TON_FILTER, "-t", f"{dauer:.4f}",
            "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-movflags", "+faststart", video)
 
     kontrolle = os.path.join(ordner, "kontrolle")
