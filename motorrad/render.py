@@ -364,7 +364,7 @@ def nachweis(credit):
     """Der Bildnachweis, wie er im Bild stehen kann. Fehlt für den Namen jede Schrift, verweist er auf die
     Beschreibung (dort steht jeder Name), statt Kästchen zu zeigen."""
     return " · ".join(
-        "Foto: Name in der Beschreibung" if any(not _bildlos(z) and schrift_fuer(z, "normal") is None for z in teil) else teil
+        "Foto: Name in der Beschreibung" if any(schrift_fuer(z, "normal") is None for z in teil) else teil
         for teil in credit.split(" · "))
 
 

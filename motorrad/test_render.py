@@ -348,7 +348,7 @@ class Nachweis(unittest.TestCase):
 
     def test_private_und_unbekannte_zeichen_gelten_nicht_als_leer(self):
         with self.ohne_ersatz():
-            for zeichen in "\ue000\U0001fae9":
+            for zeichen in "\ue000\U0001fae9\u20e3\u3000":
                 self.assertEqual(r.nachweis(f"Foto: A{zeichen}"), "Foto: Name in der Beschreibung", hex(ord(zeichen)))
             self.assertEqual(r.nachweis("Foto: A\u200bB C"), "Foto: A\u200bB C")
 

@@ -80,6 +80,10 @@ test("Schlussfrage ist die gesprochene Frage, wörtlich", () => {
     ["Fazit steht. Würdest du für ca. 3000 Euro zugreifen? Schreib es uns.", "Würdest du für ca. 3000 Euro zugreifen?"],
     ["Fazit steht. Was war dein 1. Motorrad?! Schreib es uns.", "Was war dein 1. Motorrad?!"],
     ["Nimm die 650. Welche fährst du (oder dein Partner?) Schreib es uns.", "Welche fährst du (oder dein Partner?)"],
+    ["Die Honda bleibt für mich auf Platz 1. Welches würdest du nehmen? Schreib es uns.", "Welches würdest du nehmen?"],
+    ["Am meisten Spass macht die Yamaha MT-07. Welche fährst du?", "Welche fährst du?"],
+    ["Alle gehen mit der Klasse A. Welche fährst du?", "Welche fährst du?"],
+    ["Fazit steht. Was hältst du von z. B. einer BMW?", "Was hältst du von z. B. einer BMW?"],
     ["Danke fürs Zuschauen.", undefined],
     [lies("motorrad/muster.json").skript.outro, "Welches Motorrad fehlt dir in dieser Liste?"],
   ];
