@@ -16,6 +16,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
 
@@ -31,7 +32,10 @@ SCHRIFTEN = {
     "titel": ["assets/fonts/Anton-Regular.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
               "C:/Windows/Fonts/impact.ttf"],
     "fett": ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "C:/Windows/Fonts/arialbd.ttf"],
-    "normal": ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "C:/Windows/Fonts/arial.ttf"],
+    # Die hinteren springen für Zeichen ein, die den vorderen fehlen: Fotografen heissen auch ウェルワィ.
+    "normal": ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "C:/Windows/Fonts/arial.ttf",
+               "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+               "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "C:/Windows/Fonts/YuGothM.ttc"],
 }
 
 
@@ -319,15 +323,53 @@ def clip_bilder(datei, nutz, bilder, ziel, rueckwaerts):
 # ---------------------------------------------------------------- Schriftbilder
 
 @lru_cache(maxsize=256)
-def schrift(art, groesse):
-    for pfad in SCHRIFTEN[art]:
-        if os.path.exists(pfad):
-            return ImageFont.truetype(pfad, groesse)
-    return ImageFont.load_default(groesse)
+def schrift(art, groesse, nr=0):
+    """Die `nr`-te vorhandene Schrift dieser Art; None, wenn es so viele nicht gibt."""
+    da = [pfad for pfad in SCHRIFTEN[art] if os.path.exists(pfad)]
+    if nr < len(da):
+        return ImageFont.truetype(da[nr], groesse)
+    return None if nr else ImageFont.load_default(groesse)
+
+
+@lru_cache(maxsize=1024)
+def schrift_fuer(zeichen, art):
+    """Nummer der ersten Schrift, die das Zeichen kennt; None, wenn es überall ein Kästchen wäre."""
+    nr = 0
+    while font := schrift(art, 40, nr):
+        bild, kaestchen = font.getmask(zeichen), font.getmask("\U0010ffff")  # dieses Zeichen gibt es in keiner Schrift
+        if (bild.size, bytes(bild)) != (kaestchen.size, bytes(kaestchen)):
+            return nr
+        nr += 1
+    return None
+
+
+def laeufe(text, art, groesse):
+    """Der Text in Stücken, jedes mit einer Schrift, die seine Zeichen kennt."""
+    stuecke = []
+    for zeichen in text:
+        # Leer- und Zusatzzeichen haben kein eigenes Bild und bleiben beim Zeichen davor.
+        nr = stuecke[-1][0] if stuecke and _bildlos(zeichen) else schrift_fuer(zeichen, art) or 0
+        if stuecke and stuecke[-1][0] == nr:
+            stuecke[-1][1] += zeichen
+        else:
+            stuecke.append([nr, zeichen])
+    return [(schrift(art, groesse, nr), stueck) for nr, stueck in stuecke]
+
+
+def _bildlos(zeichen):
+    return unicodedata.category(zeichen)[0] in "ZCM"
+
+
+def nachweis(credit):
+    """Der Bildnachweis, wie er im Bild stehen kann. Fehlt für den Namen jede Schrift, verweist er auf die
+    Beschreibung (dort steht jeder Name), statt Kästchen zu zeigen."""
+    return " · ".join(
+        "Foto: Name in der Beschreibung" if any(not _bildlos(z) and schrift_fuer(z, "normal") is None for z in teil) else teil
+        for teil in credit.split(" · "))
 
 
 def textbreite(text, art, groesse):
-    return schrift(art, groesse).getlength(text)
+    return sum(font.getlength(stueck) for font, stueck in laeufe(text, art, groesse))
 
 
 def passend(text, art, groesse, breite, kleinste=14):
@@ -365,11 +407,14 @@ def gesetzt(text, art, groesse, breite, zeilen):
 @lru_cache(maxsize=512)
 def text_bild(text, art, groesse, farbe=WEISS, kontur=0):
     """Text auf durchsichtigem Grund. Die Höhe hängt nur von der Schrift ab, damit Zeilen auf einer Linie stehen."""
-    font = schrift(art, groesse)
-    auf, ab = font.getmetrics()
+    auf, ab = schrift(art, groesse).getmetrics()
     grund = (0, 0, 0) if kontur else farbe
-    bild = Image.new("RGBA", (int(font.getlength(text)) + 2 * kontur + 4, auf + ab + 2 * kontur), (*grund, 0))
-    ImageDraw.Draw(bild).text((kontur + 1, kontur), text, font=font, fill=farbe, stroke_width=kontur, stroke_fill=(0, 0, 0))
+    bild = Image.new("RGBA", (int(textbreite(text, art, groesse)) + 2 * kontur + 4, auf + ab + 2 * kontur), (*grund, 0))
+    x = kontur + 1
+    for font, stueck in laeufe(text, art, groesse):
+        ImageDraw.Draw(bild).text((x, kontur + auf), stueck, font=font, fill=farbe, stroke_width=kontur,
+                                  stroke_fill=(0, 0, 0), anchor="ls")
+        x += font.getlength(stueck)
     return bild
 
 
@@ -642,7 +687,7 @@ class Buehne:
             zeichne_stichwort(bild, t, p, 60, STICHWORT_Y, 1000, 84)
         self.blende(bild, t)  # vor dem Bildnachweis, damit der auch auf der Farbfläche steht
         if credit:
-            text = text_bild(credit, "normal", 22)
+            text = text_bild(nachweis(credit), "normal", 22)
             setze(bild, kasten_bild(text.width + 32, 46, (0, 0, 0, 150), radius=0), W - text.width - 32, H - 46)
             setze(bild, text, W - text.width - 16, H - 40)
 
@@ -710,7 +755,8 @@ class Buehne:
         frage_ab = max(0, self.dauer - SCHLUSS_S)
         if t >= frage_ab:
             verdunkle(bild, 140)
-            unten = zeichne_schlagzeile(bild, t, frage_ab, "Welches Motorrad fehlt?", 160, 400, W - 320, 150, 2, mittig=True)
+            unten = zeichne_schlagzeile(bild, t, frage_ab, self.seg.get("frage") or "Welches Motorrad fehlt?",
+                                        160, 400, W - 320, 150, 2, mittig=True)
             klein = text_bild("Schreib es in die Kommentare", "fett", 44, AKZENT)
             setze(bild, klein, (W - klein.width) / 2, unten + 20, anteil(t, frage_ab + 0.5, 0.3))
             return

@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { mitNachholen } from "./fotos.js";
 
 const B = "build/motorrad";
@@ -75,27 +76,40 @@ function sprich(text, name) {
   return { audio, woerter: `${B}/ton/${name}-woerter.json` };
 }
 
-function beschreibung(skript, modelle, bilder) {
-  const quellen = [...new Set(modelle.flatMap((m) => m.quellen ?? []))].slice(0, 12);
+export function beschreibung(skript, modelle, bilder) {
   const nachweise = [...new Map(bilder.map((b) => [b.titel, b])).values()].map(
     (b) => `${b.titel} – ${b.autor} – ${b.lizenz}`,
   );
-  const teile = [
-    skript.beschreibung,
-    "Preise sind ungefähre Spannen vom deutschen Gebrauchtmarkt und ändern sich. Zustand und Wartungshistorie zählen mehr als das Modell.",
-    "Die Sprecherstimme ist computergeneriert.",
-    quellen.length ? "Quellen:\n" + quellen.join("\n") : "",
-    "Bildnachweise (Dateien auf commons.wikimedia.org unter dem genannten Namen, Bilder zugeschnitten):\n" +
-      nachweise.join("\n"),
-  ].filter(Boolean);
-  let text = teile.join("\n\n").replace(/[<>]/g, "");
-  // YouTube nimmt höchstens 5000 Zeichen. Die Bildnachweise sind Lizenzpflicht und bleiben; gekürzt werden die Quellen.
-  if (text.length > 4900) {
-    teile.splice(3, 1);
-    text = teile.join("\n\n").replace(/[<>]/g, "");
-  }
-  if (text.length > 4900) throw new Error("Beschreibung mit Bildnachweisen länger als 4900 Zeichen.");
-  return text;
+  const text = (quellen) =>
+    [
+      skript.beschreibung,
+      "Preise sind ungefähre Spannen vom deutschen Gebrauchtmarkt und ändern sich. Zustand und Wartungshistorie zählen mehr als das Modell.",
+      "Die Sprecherstimme ist computergeneriert.",
+      quellen.length ? "Quellen:\n" + [...new Set(quellen)].join("\n") : "",
+      "Bildnachweise (Dateien auf commons.wikimedia.org unter dem genannten Namen, Bilder zugeschnitten):\n" +
+        nachweise.join("\n"),
+    ]
+      .filter(Boolean)
+      .join("\n\n")
+      .replace(/[<>]/g, "");
+  // YouTube nimmt höchstens 5000 Bytes, und ein japanisches Zeichen braucht drei. Die Bildnachweise sind Lizenzpflicht und
+  // bleiben; gekürzt werden die Quellen, bei jedem Modell gleich weit, zuletzt auf seine kürzeste.
+  const jeModell = modelle.map((m) => m.quellen ?? []);
+  const stufen = [];
+  for (let n = Math.max(1, ...jeModell.map((q) => q.length)); n; n--) stufen.push(jeModell.flatMap((q) => q.slice(0, n)));
+  stufen.push(jeModell.flatMap((q) => [...q].sort((a, b) => a.length - b.length).slice(0, 1)));
+  const passt = (t) => Buffer.byteLength(t) <= 4900;
+  const fertig = stufen.map(text).find(passt);
+  if (fertig) return fertig;
+  const ohne = text([]);
+  if (!passt(ohne)) throw new Error("Beschreibung mit Bildnachweisen länger als 4900 Bytes.");
+  console.warn("ACHTUNG: Neben den Bildnachweisen ist kein Platz für Quellen, die Beschreibung nennt keine.");
+  return ohne;
+}
+
+/** Die letzte gesprochene Frage im Schluss, wörtlich; undefined, wenn keine gestellt wird. */
+export function schlussfrage(outro) {
+  return outro.trim().split(/(?<=[.!?][»«"“”]?)\s+/).findLast((satz) => /\?[»«"“”]?$/.test(satz));
 }
 
 function schreibMeta(thema, skript, modelle, segmente) {
@@ -195,7 +209,7 @@ async function main() {
     });
   });
   const sieger = skript.modelle.at(-1);
-  segmente.push({ typ: "outro", ...sprich(skript.outro, "99-outro"), bilder: [...titelbilder].reverse() });
+  segmente.push({ typ: "outro", frage: schlussfrage(skript.outro), ...sprich(skript.outro, "99-outro"), bilder: [...titelbilder].reverse() });
 
   schreib(`${B}/plan.json`, { segmente, thumbnail: { bild: fotosVon(sieger)[0].datei, text: skript.thumbnailText } });
 
@@ -207,7 +221,10 @@ async function main() {
   console.log(`Fertig: ${B}/video.mp4 – «${skript.titel}»`);
 }
 
-main().catch((e) => {
-  console.error("FEHLER:", e.message);
-  process.exit(1);
-});
+// Nur beim direkten Aufruf: Ein Import (Tests) darf keinen Lauf mit bezahlten Modellaufrufen starten.
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
+  main().catch((e) => {
+    console.error("FEHLER:", e.message);
+    process.exit(1);
+  });
+}

@@ -7,8 +7,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageDraw
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
@@ -295,6 +296,57 @@ class ShortBild(unittest.TestCase):
                 self.bild(n / r.FPS, b)
 
 
+JAPANISCH = "Foto: ウェルワィ · CC BY 3.0 · Wikimedia Commons"
+echt = r.zeichne_schlagzeile
+
+
+class Nachweis(unittest.TestCase):
+    """Fotografen heissen auch ウェルワィ; ein Kästchen statt des Namens ist kein Nachweis."""
+
+    def setUp(self):
+        self.leeren()
+        self.addCleanup(self.leeren)
+
+    def leeren(self):
+        for f in (r.schrift, r.text_bild, r.schrift_fuer):
+            f.cache_clear()
+
+    def ohne_ersatz(self):
+        """Wie auf dem GitHub-Runner: nur DejaVu (hier Arial), keine japanische Schrift."""
+        return mock.patch.dict(r.SCHRIFTEN, {"normal": [p for p in r.SCHRIFTEN["normal"] if "DejaVu" in p or "arial" in p]})
+
+    def test_jedes_zeichen_bekommt_eine_schrift_die_es_kennt(self):
+        if r.nachweis(JAPANISCH) != JAPANISCH:
+            self.skipTest("keine japanische Schrift auf diesem Rechner")
+        for zeichen in "ウェルワィ":
+            self.assertNotEqual(r.schrift_fuer(zeichen, "normal"), r.schrift_fuer("F", "normal"))
+        # Verschiedene Namen geben verschiedene Bilder; als Kästchen sähen sie gleich aus.
+        a, b = r.text_bild("ウェル", "normal", 22), r.text_bild("ルウェ", "normal", 22)
+        self.assertNotEqual(a.tobytes(), b.tobytes())
+        self.assertGreaterEqual(a.width, r.textbreite("ウェル", "normal", 22))
+
+    def test_ohne_passende_schrift_steht_ein_lesbarer_hinweis(self):
+        with self.ohne_ersatz():
+            self.assertEqual(r.nachweis(JAPANISCH), "Foto: Name in der Beschreibung · CC BY 3.0 · Wikimedia Commons")
+            self.assertEqual(r.nachweis("Foto: Jürgen Müller · CC0 · Wikimedia Commons"), "Foto: Jürgen Müller · CC0 · Wikimedia Commons")
+
+    def test_im_fertigen_bild_steht_nie_ein_kaestchen(self):
+        def bild(credit):
+            aus = Image.new("RGB", (r.W, r.H), (120, 120, 120))
+            r.Buehne([{"typ": "intro", "titelzeile": "X"}], 0, [], 20).zeichne(aus, 10, credit)
+            return aus.tobytes()
+        with self.ohne_ersatz():
+            self.assertEqual(bild(JAPANISCH), bild("Foto: Name in der Beschreibung · CC BY 3.0 · Wikimedia Commons"))
+
+    def test_bekannte_zeichen_sehen_aus_wie_bisher(self):
+        text = "Foto: Jürgen Müller · CC BY-SA 4.0"
+        font = r.schrift("normal", 22)
+        auf, ab = font.getmetrics()
+        soll = Image.new("RGBA", (int(font.getlength(text)) + 4, auf + ab), (*r.WEISS, 0))
+        ImageDraw.Draw(soll).text((1, 0), text, font=font, fill=r.WEISS)
+        self.assertEqual(r.text_bild(text, "normal", 22).tobytes(), soll.tobytes())
+
+
 class LangBild(unittest.TestCase):
     def segment(self, rang, wert, **mehr):
         return {"typ": "modell", "rang": rang, "name": f"Modell {rang}", "bilder": [],
@@ -350,6 +402,27 @@ class LangBild(unittest.TestCase):
                 b.zeichne(mit, n / r.FPS, "Foto: Jemand · CC BY-SA 4.0")
                 b.zeichne(ohne, n / r.FPS, "")
                 self.assertIsNotNone(ImageChops.difference(mit, ohne).crop((960, 1000, r.W, r.H)).getbbox(), (a, n))
+
+    def schluss(self, frage, credit=""):
+        segmente = [{"typ": "intro", "titelzeile": "X"}, self.segment(1, "48 PS"), {"typ": "outro", **({"frage": frage} if frage else {})}]
+        bild = Image.new("RGB", (r.W, r.H), (120, 120, 120))
+        texte = []
+        with mock.patch.object(r, "zeichne_schlagzeile", side_effect=lambda *a, **k: (texte.append((a, k)), echt(*a, **k))[1]):
+            r.Buehne(segmente, 2, [], 20).zeichne(bild, 19, credit)
+        return bild, texte
+
+    def test_schlussfrage_ist_die_gesprochene(self):
+        self.assertEqual(self.schluss("Womit warst du in den Alpen?")[1][0][0][3], "Womit warst du in den Alpen?")
+        self.assertEqual(self.schluss(None)[1][0][0][3], "Welches Motorrad fehlt?")  # Pläne ohne das neue Feld
+
+    def test_lange_schlussfrage_bleibt_im_bild(self):
+        leer = Image.new("RGB", (r.W, r.H), (120, 120, 120))
+        r.verdunkle(leer, 140)
+        lang = "Welches gebrauchte Motorrad mit wenig Kilometern würdest du deiner besten Freundin " * 3 + "empfehlen?"
+        for frage in ("Warum?", "Mit welchem Motorrad warst du zum ersten Mal in den Alpen?", lang):
+            links, oben, rechts, unten = ImageChops.difference(self.schluss(frage)[0], leer).getbbox()
+            self.assertTrue(links >= 100 and rechts <= r.W - 100 and oben >= 100, (frage, links, oben, rechts, unten))
+            self.assertLess(unten, r.H - 46, frage)  # über dem Bildnachweis
 
     def test_viele_plaetze_bleiben_im_bild(self):
         segmente = [self.segment(10 - i, f"{40 + i} PS") for i in range(10)]
