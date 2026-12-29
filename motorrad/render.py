@@ -357,7 +357,7 @@ def laeufe(text, art, groesse):
 
 
 def _bildlos(zeichen):
-    return unicodedata.category(zeichen)[0] in "ZCM"
+    return unicodedata.category(zeichen) in ("Zs", "Zl", "Zp", "Mn", "Mc", "Me", "Cc", "Cf")
 
 
 def nachweis(credit):
@@ -391,6 +391,7 @@ def umbruch(text, art, groesse, breite):
     return zeilen + ([zeile] if zeile else [])
 
 
+@lru_cache(maxsize=64)  # im laufenden Video für jedes Bild gleich
 def gesetzt(text, art, groesse, breite, zeilen):
     """Grösse und Zeilen, damit der Text in `breite` und höchstens `zeilen` Zeilen passt."""
     while True:

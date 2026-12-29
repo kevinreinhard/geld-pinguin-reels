@@ -57,6 +57,11 @@ test("Quellen: reicht der Platz nicht für die erste Quelle, kommt je Modell die
   assert.deepEqual(jeModell(text, 5), [1, 1, 1, 1, 1]);
   assert.ok(bytes(text) <= 4900);
 });
+test("Quellen: passt nicht einmal eine je Modell, bleiben so viele wie möglich", () => {
+  const eng = modelle(5, 0).map((m, i) => ({ quellen: [`https://beispiel.de/modell-${i}/${"x".repeat(300 + i)}`] }));
+  const anzahl = jeModell(beschreibung({ beschreibung: "Text." }, eng, bilder(57)), 5);
+  assert.deepEqual(anzahl, [1, 1, 0, 0, 0]);
+});
 test("Quellen: Modelle ohne oder mit gemeinsamer Quelle stören nicht", () => {
   const text = beschreibung({ beschreibung: "Text." }, [{ quellen: ["https://a.de/1"] }, {}, { quellen: ["https://a.de/1", "https://b.de/2"] }], bilder(1));
   assert.equal(text.split("https://a.de/1").length - 1, 1);
@@ -71,6 +76,10 @@ test("Schlussfrage ist die gesprochene Frage, wörtlich", () => {
     ["Nimm die Prüfpunkte mit. Mit welchem Motorrad warst du zum ersten Mal in den Alpen? Schreib es in die Kommentare.", "Mit welchem Motorrad warst du zum ersten Mal in den Alpen?"],
     ["Was zählt? Die Technik. Reichen dir 2.500 Euro?", "Reichen dir 2.500 Euro?"],
     ["Und jetzt du: «Welche fährst du?» Schreib es uns.", "Und jetzt du: «Welche fährst du?»"],
+    ["Das war es. Welches würdest du nehmen? Und warum? Schreib es uns.", "Welches würdest du nehmen? Und warum?"],
+    ["Fazit steht. Würdest du für ca. 3000 Euro zugreifen? Schreib es uns.", "Würdest du für ca. 3000 Euro zugreifen?"],
+    ["Fazit steht. Was war dein 1. Motorrad?! Schreib es uns.", "Was war dein 1. Motorrad?!"],
+    ["Nimm die 650. Welche fährst du (oder dein Partner?) Schreib es uns.", "Welche fährst du (oder dein Partner?)"],
     ["Danke fürs Zuschauen.", undefined],
     [lies("motorrad/muster.json").skript.outro, "Welches Motorrad fehlt dir in dieser Liste?"],
   ];

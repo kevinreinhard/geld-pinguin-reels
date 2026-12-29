@@ -93,23 +93,28 @@ export function beschreibung(skript, modelle, bilder) {
       .join("\n\n")
       .replace(/[<>]/g, "");
   // YouTube nimmt höchstens 5000 Bytes, und ein japanisches Zeichen braucht drei. Die Bildnachweise sind Lizenzpflicht und
-  // bleiben; gekürzt werden die Quellen, bei jedem Modell gleich weit, zuletzt auf seine kürzeste.
+  // bleiben; gekürzt werden die Quellen, bei jedem Modell gleich weit, zuletzt auf seine kürzeste, soweit sie passen.
   const jeModell = modelle.map((m) => m.quellen ?? []);
   const stufen = [];
   for (let n = Math.max(1, ...jeModell.map((q) => q.length)); n; n--) stufen.push(jeModell.flatMap((q) => q.slice(0, n)));
-  stufen.push(jeModell.flatMap((q) => [...q].sort((a, b) => a.length - b.length).slice(0, 1)));
-  const passt = (t) => Buffer.byteLength(t) <= 4900;
-  const fertig = stufen.map(text).find(passt);
-  if (fertig) return fertig;
-  const ohne = text([]);
-  if (!passt(ohne)) throw new Error("Beschreibung mit Bildnachweisen länger als 4900 Bytes.");
-  console.warn("ACHTUNG: Neben den Bildnachweisen ist kein Platz für Quellen, die Beschreibung nennt keine.");
-  return ohne;
+  const nachLaenge = (a, b) => a.length - b.length;
+  const kuerzeste = jeModell.flatMap((q) => [...q].sort(nachLaenge).slice(0, 1)).sort(nachLaenge);
+  for (let n = kuerzeste.length; n >= 0; n--) stufen.push(kuerzeste.slice(0, n));
+  const quellen = stufen.find((q) => Buffer.byteLength(text(q)) <= 4900);
+  if (!quellen) throw new Error("Beschreibung mit Bildnachweisen länger als 4900 Bytes.");
+  const fehlt = modelle.filter((m) => !m.quellen?.some((q) => quellen.includes(q))).map((m) => m.name);
+  if (fehlt.length) console.warn(`ACHTUNG: Die Beschreibung nennt keine Quelle zu: ${fehlt.join(", ")}`);
+  return text(quellen);
 }
 
-/** Die letzte gesprochene Frage im Schluss, wörtlich; undefined, wenn keine gestellt wird. */
+/** Die gesprochene Frage im Schluss, wörtlich (mit Nachfrage: «Welches? Und warum?»); undefined, wenn keine gestellt wird. */
 export function schlussfrage(outro) {
-  return outro.trim().split(/(?<=[.!?][»«"“”]?)\s+/).findLast((satz) => /\?[»«"“”]?$/.test(satz));
+  // Der Punkt nach Abkürzung oder Ordnungszahl («ca. 3000 Euro», «dein 1. Motorrad») beendet keinen Satz.
+  const saetze = outro.trim().split(/(?<=[.!?][»«"“”)]?)(?<!(?<![\p{L}\d])(?:\d{1,2}|\p{L}|ca|Nr|bzw|vs|inkl)\.)\s+/u);
+  const istFrage = (satz) => /\?!?[»«"“”)]?$/.test(satz);
+  const ende = saetze.findLastIndex(istFrage) + 1;
+  const davor = saetze.slice(0, ende).findLastIndex((satz) => !istFrage(satz));
+  return saetze.slice(davor + 1, ende).join(" ") || undefined;
 }
 
 function schreibMeta(thema, skript, modelle, segmente) {
@@ -124,7 +129,9 @@ function schreibMeta(thema, skript, modelle, segmente) {
 
 async function main() {
   if (nurMeta) {
-    schreibMeta(themaArg, lies(`${B}/skript.json`), lies(`${B}/faktenblatt.json`), lies(`${B}/plan.json`).segmente);
+    const plan = lies(`${B}/plan.json`);
+    // Das Faktenblatt nennt auch Kandidaten, die nicht im Video sind; Pläne vor dem 30.12.2026 kennen nur dieses.
+    schreibMeta(themaArg, lies(`${B}/skript.json`), plan.modelle ?? lies(`${B}/faktenblatt.json`), plan.segmente);
     console.log("meta.json neu geschrieben.");
     return;
   }
@@ -211,7 +218,11 @@ async function main() {
   const sieger = skript.modelle.at(-1);
   segmente.push({ typ: "outro", frage: schlussfrage(skript.outro), ...sprich(skript.outro, "99-outro"), bilder: [...titelbilder].reverse() });
 
-  schreib(`${B}/plan.json`, { segmente, thumbnail: { bild: fotosVon(sieger)[0].datei, text: skript.thumbnailText } });
+  schreib(`${B}/plan.json`, {
+    segmente,
+    thumbnail: { bild: fotosVon(sieger)[0].datei, text: skript.thumbnailText },
+    modelle: modelle.map(({ name, quellen }) => ({ name, quellen })),
+  });
 
   // Vor dem Schnitt: Scheitert die Beschreibung, soll das nicht erst nach zehn Minuten Rechnen auffallen.
   schreibMeta(thema, skript, modelle, segmente);

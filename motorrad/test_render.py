@@ -338,6 +338,20 @@ class Nachweis(unittest.TestCase):
         with self.ohne_ersatz():
             self.assertEqual(bild(JAPANISCH), bild("Foto: Name in der Beschreibung · CC BY 3.0 · Wikimedia Commons"))
 
+    def test_auch_der_short_zeigt_kein_kaestchen(self):
+        def bild(credit):
+            aus = Image.new("RGB", (s.W, s.H), (120, 120, 120))
+            s.Buehne({"name": "X", "hook": "Y", "kennzahlen": KENNZAHLEN}, [], 150).zeichne(aus, 2, credit)
+            return aus.tobytes()
+        with self.ohne_ersatz():
+            self.assertEqual(bild(JAPANISCH), bild("Foto: Name in der Beschreibung · CC BY 3.0 · Wikimedia Commons"))
+
+    def test_private_und_unbekannte_zeichen_gelten_nicht_als_leer(self):
+        with self.ohne_ersatz():
+            for zeichen in "\ue000\U0001fae9":
+                self.assertEqual(r.nachweis(f"Foto: A{zeichen}"), "Foto: Name in der Beschreibung", hex(ord(zeichen)))
+            self.assertEqual(r.nachweis("Foto: A\u200bB C"), "Foto: A\u200bB C")
+
     def test_bekannte_zeichen_sehen_aus_wie_bisher(self):
         text = "Foto: Jürgen Müller · CC BY-SA 4.0"
         font = r.schrift("normal", 22)
@@ -414,6 +428,12 @@ class LangBild(unittest.TestCase):
     def test_schlussfrage_ist_die_gesprochene(self):
         self.assertEqual(self.schluss("Womit warst du in den Alpen?")[1][0][0][3], "Womit warst du in den Alpen?")
         self.assertEqual(self.schluss(None)[1][0][0][3], "Welches Motorrad fehlt?")  # Pläne ohne das neue Feld
+
+    def test_umbruch_wird_nicht_fuer_jedes_bild_neu_gesucht(self):
+        frage = "Mit welchem Motorrad warst du zum ersten Mal in den Alpen?"
+        self.schluss(frage)
+        with mock.patch.object(r, "umbruch", side_effect=AssertionError("neu gesucht")):
+            self.schluss(frage)
 
     def test_lange_schlussfrage_bleibt_im_bild(self):
         leer = Image.new("RGB", (r.W, r.H), (120, 120, 120))
