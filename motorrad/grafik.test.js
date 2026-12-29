@@ -84,6 +84,7 @@ test("Schlussfrage ist die gesprochene Frage, wörtlich", () => {
     ["Am meisten Spass macht die Yamaha MT-07. Welche fährst du?", "Welche fährst du?"],
     ["Alle gehen mit der Klasse A. Welche fährst du?", "Welche fährst du?"],
     ["Fazit steht. Was hältst du von z. B. einer BMW?", "Was hältst du von z. B. einer BMW?"],
+    ["Fazit steht. Was kostete dich zur 1. Inspektion alles?", "Was kostete dich zur 1. Inspektion alles?"],
     ["Danke fürs Zuschauen.", undefined],
     [lies("motorrad/muster.json").skript.outro, "Welches Motorrad fehlt dir in dieser Liste?"],
   ];

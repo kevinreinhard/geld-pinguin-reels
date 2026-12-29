@@ -111,7 +111,7 @@ export function beschreibung(skript, modelle, bilder) {
 export function schlussfrage(outro) {
   // Der Punkt nach Abkürzung oder Ordnungszahl («ca. 3000 Euro», «dein 1. Motorrad») beendet keinen Satz, der nach «Platz 1.»
   // oder «MT-07.» schon. Eine Ordnungszahl steht deshalb nur nach Artikel oder Fürwort.
-  const ordnung = "(?:[dms]?ein|euer|unser|das|der|die|den|dem|zum|am|im|beim)\\p{L}{0,2}\\s\\d{1,2}";
+  const ordnung = "(?:[dms]?ein|euer|unser|das|der|die|den|dem|zum|zur|vom|am|im|beim)\\p{L}{0,2}\\s\\d{1,2}";
   const keinEnde = `(?<![\\p{L}\\d])(?:${ordnung}|[zZ]|[zZ]\\.\\s?B|ca|Nr|bzw|vs|inkl)\\.`;
   const saetze = outro.trim().split(new RegExp(`(?<=[.!?][»«"“”)]?)(?<!${keinEnde})\\s+`, "u"));
   const istFrage = (satz) => /\?!?[»«"“”)]?$/.test(satz);

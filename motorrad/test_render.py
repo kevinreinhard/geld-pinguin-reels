@@ -325,6 +325,13 @@ class Nachweis(unittest.TestCase):
         self.assertNotEqual(a.tobytes(), b.tobytes())
         self.assertGreaterEqual(a.width, r.textbreite("ウェル", "normal", 22))
 
+    def test_gezeichnet_wird_mit_der_schrift_die_geprueft_wurde(self):
+        if r.nachweis(JAPANISCH) != JAPANISCH:
+            self.skipTest("keine japanische Schrift auf diesem Rechner")
+        ersatz = r.schrift("normal", 22, r.schrift_fuer("ウ", "normal"))
+        self.assertEqual([(f.path, t) for f, t in r.laeufe("Max\u3000M", "normal", 22)],
+                         [(r.schrift("normal", 22).path, "Max"), (ersatz.path, "\u3000"), (r.schrift("normal", 22).path, "M")])
+
     def test_ohne_passende_schrift_steht_ein_lesbarer_hinweis(self):
         with self.ohne_ersatz():
             self.assertEqual(r.nachweis(JAPANISCH), "Foto: Name in der Beschreibung · CC BY 3.0 · Wikimedia Commons")

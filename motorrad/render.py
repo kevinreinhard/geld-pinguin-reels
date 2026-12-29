@@ -331,13 +331,17 @@ def schrift(art, groesse, nr=0):
     return None if nr else ImageFont.load_default(groesse)
 
 
+def kennt(font, zeichen):
+    bild, kaestchen = font.getmask(zeichen), font.getmask("\U0010ffff")  # dieses Zeichen gibt es in keiner Schrift
+    return (bild.size, bytes(bild)) != (kaestchen.size, bytes(kaestchen))
+
+
 @lru_cache(maxsize=1024)
 def schrift_fuer(zeichen, art):
     """Nummer der ersten Schrift, die das Zeichen kennt; None, wenn es überall ein Kästchen wäre."""
     nr = 0
     while font := schrift(art, 40, nr):
-        bild, kaestchen = font.getmask(zeichen), font.getmask("\U0010ffff")  # dieses Zeichen gibt es in keiner Schrift
-        if (bild.size, bytes(bild)) != (kaestchen.size, bytes(kaestchen)):
+        if kennt(font, zeichen):
             return nr
         nr += 1
     return None
@@ -347,8 +351,9 @@ def laeufe(text, art, groesse):
     """Der Text in Stücken, jedes mit einer Schrift, die seine Zeichen kennt."""
     stuecke = []
     for zeichen in text:
-        # Leer- und Zusatzzeichen haben kein eigenes Bild und bleiben beim Zeichen davor.
-        nr = stuecke[-1][0] if stuecke and _bildlos(zeichen) else schrift_fuer(zeichen, art) or 0
+        # Leer- und Zusatzzeichen haben kein eigenes Bild und bleiben beim Zeichen davor, wenn dessen Schrift sie kennt.
+        bleibt = stuecke and _bildlos(zeichen) and kennt(schrift(art, 40, stuecke[-1][0]), zeichen)
+        nr = stuecke[-1][0] if bleibt else schrift_fuer(zeichen, art) or 0
         if stuecke and stuecke[-1][0] == nr:
             stuecke[-1][1] += zeichen
         else:
