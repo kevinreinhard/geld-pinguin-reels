@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { mitNachholen } from "./fotos.js";
 
 const B = "build/motorrad";
@@ -75,27 +76,48 @@ function sprich(text, name) {
   return { audio, woerter: `${B}/ton/${name}-woerter.json` };
 }
 
-function beschreibung(skript, modelle, bilder) {
-  const quellen = [...new Set(modelle.flatMap((m) => m.quellen ?? []))].slice(0, 12);
+export function beschreibung(skript, modelle, bilder) {
   const nachweise = [...new Map(bilder.map((b) => [b.titel, b])).values()].map(
     (b) => `${b.titel} – ${b.autor} – ${b.lizenz}`,
   );
-  const teile = [
-    skript.beschreibung,
-    "Preise sind ungefähre Spannen vom deutschen Gebrauchtmarkt und ändern sich. Zustand und Wartungshistorie zählen mehr als das Modell.",
-    "Die Sprecherstimme ist computergeneriert.",
-    quellen.length ? "Quellen:\n" + quellen.join("\n") : "",
-    "Bildnachweise (Dateien auf commons.wikimedia.org unter dem genannten Namen, Bilder zugeschnitten):\n" +
-      nachweise.join("\n"),
-  ].filter(Boolean);
-  let text = teile.join("\n\n").replace(/[<>]/g, "");
-  // YouTube nimmt höchstens 5000 Zeichen. Die Bildnachweise sind Lizenzpflicht und bleiben; gekürzt werden die Quellen.
-  if (text.length > 4900) {
-    teile.splice(3, 1);
-    text = teile.join("\n\n").replace(/[<>]/g, "");
-  }
-  if (text.length > 4900) throw new Error("Beschreibung mit Bildnachweisen länger als 4900 Zeichen.");
-  return text;
+  const text = (quellen) =>
+    [
+      skript.beschreibung,
+      "Preise sind ungefähre Spannen vom deutschen Gebrauchtmarkt und ändern sich. Zustand und Wartungshistorie zählen mehr als das Modell.",
+      "Die Sprecherstimme ist computergeneriert.",
+      quellen.length ? "Quellen:\n" + [...new Set(quellen)].join("\n") : "",
+      "Bildnachweise (Dateien auf commons.wikimedia.org unter dem genannten Namen, Bilder zugeschnitten):\n" +
+        nachweise.join("\n"),
+    ]
+      .filter(Boolean)
+      .join("\n\n")
+      .replace(/[<>]/g, "");
+  // YouTube nimmt höchstens 5000 Bytes, und ein japanisches Zeichen braucht drei. Die Bildnachweise sind Lizenzpflicht und
+  // bleiben; gekürzt werden die Quellen, bei jedem Modell gleich weit, zuletzt auf seine kürzeste, soweit sie passen.
+  const jeModell = modelle.map((m) => m.quellen ?? []);
+  const stufen = [];
+  for (let n = Math.max(1, ...jeModell.map((q) => q.length)); n; n--) stufen.push(jeModell.flatMap((q) => q.slice(0, n)));
+  const nachLaenge = (a, b) => a.length - b.length;
+  const kuerzeste = jeModell.flatMap((q) => [...q].sort(nachLaenge).slice(0, 1)).sort(nachLaenge);
+  for (let n = kuerzeste.length; n >= 0; n--) stufen.push(kuerzeste.slice(0, n));
+  const quellen = stufen.find((q) => Buffer.byteLength(text(q)) <= 4900);
+  if (!quellen) throw new Error("Beschreibung mit Bildnachweisen länger als 4900 Bytes.");
+  const fehlt = modelle.filter((m) => !m.quellen?.some((q) => quellen.includes(q))).map((m) => m.name);
+  if (fehlt.length) console.warn(`ACHTUNG: Die Beschreibung nennt keine Quelle zu: ${fehlt.join(", ")}`);
+  return text(quellen);
+}
+
+/** Die gesprochene Frage im Schluss, wörtlich (mit Nachfrage: «Welches? Und warum?»); undefined, wenn keine gestellt wird. */
+export function schlussfrage(outro) {
+  // Der Punkt nach Abkürzung oder Ordnungszahl («ca. 3000 Euro», «dein 1. Motorrad») beendet keinen Satz, der nach «Platz 1.»
+  // oder «MT-07.» schon. Eine Ordnungszahl steht deshalb nur nach Artikel oder Fürwort.
+  const ordnung = "(?:[dms]?ein|euer|unser|das|der|die|den|dem|zum|zur|vom|am|im|beim)\\p{L}{0,2}\\s\\d{1,2}";
+  const keinEnde = `(?<![\\p{L}\\d])(?:${ordnung}|[zZ]|[zZ]\\.\\s?B|ca|Nr|bzw|vs|inkl)\\.`;
+  const saetze = outro.trim().split(new RegExp(`(?<=[.!?][»«"“”)]?)(?<!${keinEnde})\\s+`, "u"));
+  const istFrage = (satz) => /\?!?[»«"“”)]?$/.test(satz);
+  const ende = saetze.findLastIndex(istFrage) + 1;
+  const davor = saetze.slice(0, ende).findLastIndex((satz) => !istFrage(satz));
+  return saetze.slice(davor + 1, ende).join(" ") || undefined;
 }
 
 function schreibMeta(thema, skript, modelle, segmente) {
@@ -110,7 +132,9 @@ function schreibMeta(thema, skript, modelle, segmente) {
 
 async function main() {
   if (nurMeta) {
-    schreibMeta(themaArg, lies(`${B}/skript.json`), lies(`${B}/faktenblatt.json`), lies(`${B}/plan.json`).segmente);
+    const plan = lies(`${B}/plan.json`);
+    // Das Faktenblatt nennt auch Kandidaten, die nicht im Video sind; Pläne vor dem 30.12.2026 kennen nur dieses.
+    schreibMeta(themaArg, lies(`${B}/skript.json`), plan.modelle ?? lies(`${B}/faktenblatt.json`), plan.segmente);
     console.log("meta.json neu geschrieben.");
     return;
   }
@@ -195,9 +219,13 @@ async function main() {
     });
   });
   const sieger = skript.modelle.at(-1);
-  segmente.push({ typ: "outro", ...sprich(skript.outro, "99-outro"), bilder: [...titelbilder].reverse() });
+  segmente.push({ typ: "outro", frage: schlussfrage(skript.outro), ...sprich(skript.outro, "99-outro"), bilder: [...titelbilder].reverse() });
 
-  schreib(`${B}/plan.json`, { segmente, thumbnail: { bild: fotosVon(sieger)[0].datei, text: skript.thumbnailText } });
+  schreib(`${B}/plan.json`, {
+    segmente,
+    thumbnail: { bild: fotosVon(sieger)[0].datei, text: skript.thumbnailText },
+    modelle: modelle.map(({ name, quellen }) => ({ name, quellen })),
+  });
 
   // Vor dem Schnitt: Scheitert die Beschreibung, soll das nicht erst nach zehn Minuten Rechnen auffallen.
   schreibMeta(thema, skript, modelle, segmente);
@@ -207,7 +235,10 @@ async function main() {
   console.log(`Fertig: ${B}/video.mp4 – «${skript.titel}»`);
 }
 
-main().catch((e) => {
-  console.error("FEHLER:", e.message);
-  process.exit(1);
-});
+// Nur beim direkten Aufruf: Ein Import (Tests) darf keinen Lauf mit bezahlten Modellaufrufen starten.
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
+  main().catch((e) => {
+    console.error("FEHLER:", e.message);
+    process.exit(1);
+  });
+}

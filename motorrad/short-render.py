@@ -22,7 +22,7 @@ from functools import lru_cache
 from PIL import Image
 
 from render import (AKZENT, DUNKEL, FOLGE, FPS, SCHNITTARTEN, TON_FILTER, WEISS, ZAHL, anker_zeit, anteil, clip_bilder, ffmpeg,
-                    foto_bilder, kasten_bild, kennzahl_zeit, lies, lies_woerter, liste, parallel, passend, rechne_clip, schnitte, setze,
+                    foto_bilder, kasten_bild, kennzahl_zeit, lies, lies_woerter, liste, nachweis, parallel, passend, rechne_clip, schnitte, setze,
                     stichworte, text_bild, textbreite, tondauer, umbruch, weich, zahlen_belegt, zeichne_kennzahlen, zeichne_schlagzeile,
                     zeichne_stichwort)
 
@@ -100,6 +100,7 @@ class Buehne:
         voll = t < self.einstieg or t >= self.schluss
         bild.paste(DUNKEL, (0, 0, W, H), verlauf(voll))
         if credit:
+            credit = nachweis(credit)
             groesse = passend(credit, "normal", 20, NUTZBAR - RAND - 10, kleinste=18)
             for i, zeile in enumerate(reversed(umbruch(credit, "normal", groesse, NUTZBAR - RAND - 10))):
                 setze(bild, text_bild(zeile, "normal", groesse, WEISS, 2), RAND, KENN_Y - 40 - 26 * i)
